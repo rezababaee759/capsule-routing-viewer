@@ -115,14 +115,14 @@ there, the manuscript through `scripts/make_numbers.py`.
   I_R(S) = [φ0 − φ_R(S)] − Σ_{i∈S} Δ_i and I_F(S) = [φ0 − φ_F(S)] − Σ_{i∈S} Δ^F_i, and
   R(S) = [φ_R(S) − φ_F(S)] / φ0. Since I_R − I_F = −R − Σ_{i∈S}(Δ_i − Δ^F_i)/φ0, the difference
   of the interactions includes the difference between the two kinds of single effect.
-- **Markers:** k₊ = #{Δ > τ}; k₋, the first k whose removed set contains a capsule with
-  Δ < −τ; and the first k at which Σ_{i∈S_k} Δ_i ≥ φ0.
-- **Pre-negative rise:** the largest rise of φ_R/φ0 over any earlier point, both within
-  k ≤ k₊. An additive curve cannot rise there, so a rise above τ_c contradicts additivity for
+- **Markers:** k₊ = #{Δ > δ}; k₋, the first k whose removed set contains a capsule with
+  Δ < −δ; and the first k at which Σ_{i∈S_k} Δ_i ≥ φ0.
+- **Rise before k₊:** the largest rise of φ_R/φ0 over any earlier point, both within
+  k ≤ k₊. An additive curve cannot rise there, so a rise above δ_c contradicts additivity for
   that image. The same is computed for φ_F, over the leading part of the order in which every
-  Δ^F > τ, and for φ_F in its own Δ^F order.
+  Δ^F > δ, and for φ_F in its own Δ^F order.
 - **Rebound budget:** an additive curve can rise by at most Σ_{Δ<0} |Δ| / φ0; reported is the
-  share of images whose rebound on the deletion grid exceeds it by more than τ_c.
+  share of images whose rebound on the deletion grid exceeds it by more than δ_c.
 - **Direction:** the cosine between s_ĵ(S_k) and s_ĵ(∅) under fixed couplings, and between the
   class capsule after and before removal with routing re-run, at the minimum of φ_R before
   k₊, together with whether the predicted class has changed there.
@@ -131,9 +131,9 @@ there, the manuscript through `scripts/make_numbers.py`.
   own order.
 - **Tolerances:** on the first `ADDITIVITY_CALIBRATION_PER_CLASS` main-set image(s) of each
   class, single precision on the run device is compared with double precision on the CPU.
-  τ is `ADDITIVITY_TOL_FACTOR` times the `ADDITIVITY_TOL_QUANTILE` quantile of |Δ32 − Δ64|,
-  and τ_c the same for |φ_R32 − φ_R64| / φ0 on the deletion grid. The markers, the rises and
-  the shares of images with a rise above τ_c are also computed with both tolerances scaled
+  δ is `ADDITIVITY_TOL_FACTOR` times the `ADDITIVITY_TOL_QUANTILE` quantile of |Δ32 − Δ64|,
+  and δ_c the same for |φ_R32 − φ_R64| / φ0 on the deletion grid. The markers, the rises and
+  the shares of images with a rise above δ_c are also computed with both tolerances scaled
   by each factor in `ADDITIVITY_TOL_SENSITIVITY`; the fixed points and the comparison with
   the rebound budget use the main tolerances.
 - **Statistics:** descriptive only, per dataset, with the bootstrap of the rest of the study;
