@@ -66,7 +66,7 @@ def fig_fidelity():
                 ax.plot([max(1 - val, 1e-3)] * 2, [yy + 0.16, yy + 0.38], color=col, lw=0.9,
                         alpha=0.8, zorder=2)
             if m in ("taylor", "taylor_frozen", "coupling"):
-                ax.text(min(hi * 1.35, 0.7), yy, f"{100 * d['mean']:.1f}%", va="center", fontsize=6.6,
+                ax.text(min(hi * 1.35, 0.7), yy, f"{100 * d['mean']:.2f}%", va="center", fontsize=6.6,
                         color=INK2)
         ax.set_xscale("log")
         ax.set_xlim(1e-3, 1.25)
@@ -92,7 +92,7 @@ def fig_fidelity():
 
 # =========================================================================== routing dynamics
 def fig_routing_dynamics():
-    rows = [("consensus_iter", "consensus\n(share backing $\\hat\\jmath$)"),
+    rows = [("consensus_iter", "consensus\n(share coupled most to $\\hat\\jmath$)"),
             ("entropy_top1_iter", f"routing entropy / $\\log K$\n(top-{TOP_A} capsules)"),
             ("vlen_iter", r"winning length $\|v_{\hat\jmath}\|$")]
     fig, axes = plt.subplots(3, 3, figsize=(FULL, 4.6), sharex=True)
@@ -145,7 +145,7 @@ def fig_routing_dynamics():
 def fig_decision_support():
     fig, axes = plt.subplots(1, 2, figsize=(FULL, 2.3), sharey=True)
     specs = [("routing_share", "relative size of the routing term in $\\partial\\varphi/\\partial u$", BLUE),
-             ("concentration_top1", f"share of positive effect held by the top {TOP_A}", TEAL)]
+             ("concentration_top1", f"share of positive effect held by the top-{TOP_A}", TEAL)]
     rng = np.random.default_rng(0)
     for ax, (key, lab, col) in zip(axes, specs):
         for k, ds in enumerate(DS[::-1]):
@@ -234,7 +234,7 @@ def fig_additivity():
                              gridspec_kw=dict(height_ratios=[1.25, 1]))
     show = [("additive", r"sum of the single effects $\Delta_i$", GREY1, "--", 1.3, False),
             ("frozen", "couplings held fixed", GOLD, "-", 1.4, True),
-            ("route", "routing re-run", INK, "-", 1.6, True)]
+            ("route", "routing run again", INK, "-", 1.6, True)]
     inter = [("I_F", GOLD, 1.4), ("I_R", INK, 1.6)]
     for c, ds in enumerate(DS):
         z = np.load(RES / "additivity" / f"{ds}_{P.REFERENCE_VARIANT[ds]}_additivity_curves.npz", allow_pickle=False)
@@ -284,7 +284,7 @@ def fig_gates():
     response, normalised by Δ_i, and its slope. Δ_i is the mean slope over [0, 1] and the
     Taylor estimate the slope at α = 1."""
     gates = json.loads((RES / "gates.json").read_text())
-    groups = [("rank_k", f"ranks $k$, $k+1$ (top-{TOP_A} cutoff)", BLUE), ("rank_k1", None, BLUE),
+    groups = [("rank_k", f"ranks $\\kappa$, $\\kappa+1$ (top-{TOP_A} cutoff)", BLUE), ("rank_k1", None, BLUE),
               ("rank_topset", f"rank {100 * P.TOP_SET_FRAC:g}% of $N$", TEAL), ("rank1", "rank 1", INK)]
     alpha = np.linspace(0, 1, P.GATE_STEPS)
     fig, axes = plt.subplots(2, 3, figsize=(FULL, 4.2), sharex=True, sharey="row")
@@ -329,7 +329,7 @@ def fig_magnitude():
             yk = 0.93 if m == "taylor" else 0.84
             ax.scatter([0.05], [yk], s=16, color=col, lw=0 if mk == "o" else 1.2, marker=mk,
                        transform=ax.transAxes, clip_on=False, zorder=7)
-            ax.text(0.09, yk, ("through routing" if m == "taylor" else "routing frozen") + f":  slope {sl:.2f}",
+            ax.text(0.09, yk, ("Taylor, through routing" if m == "taylor" else "Taylor, routing frozen") + f":  slope {sl:.2f}",
                     transform=ax.transAxes, color=INK, fontsize=7.2, va="center")
         lo, hi = ex[ex > 0].min(), max(ex.max(), d["mag_taylor"].max())
         # every drawable (positive) estimate stays inside the axes: nothing is clipped silently
@@ -401,7 +401,7 @@ def fig_sanity():
         ax.set_ylim(-0.25, 1.08)
         ax.set_title(DATASET_TITLE[ds], pad=24)
         tvx = s[stages[-1]]["taylor_vs_exact_randomized"]
-        ax.text(0.5, 1.015, f"Taylor vs exact after the full\ncascade: $\\rho$ = {tvx:.2f}", ha="center",
+        ax.text(0.5, 1.015, f"Taylor vs exact after the full\ncascade: $\\rho$ = {tvx:.3f}", ha="center",
                 va="bottom", transform=ax.transAxes, fontsize=6.8, color=INK2, linespacing=1.1)
     axes[0].set_ylabel("Spearman $\\rho$ with the\ntrained model's attribution")
     h, l = axes[0].get_legend_handles_labels()
