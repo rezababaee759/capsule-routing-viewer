@@ -300,7 +300,7 @@ def fig_gates():
         axes[1, c].axhline(1, color=GREY1, lw=0.9, ls="--", zorder=5)
         axes[0, c].set_title(DATASET_TITLE[ds], pad=4)
         if c == 1:
-            axes[1, c].set_xlabel(r"gate $\alpha$ on capsule $i$ (0 removed, 1 intact)")
+            axes[1, c].set_xlabel(r"$\alpha$ on capsule $i$ (0 removed, 1 intact)")
     axes[0, 0].set_ylabel(r"$[f_i(1)-f_i(\alpha)]/\Delta_i$")
     axes[1, 0].set_ylabel(r"$f_i'(\alpha)/\Delta_i$")
     h, l = axes[0, 0].get_legend_handles_labels()
