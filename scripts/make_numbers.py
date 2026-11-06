@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "experiments"))
 
 from explorer import protocol as P                                           # noqa: E402
 from explorer import attribution as AT                                       # noqa: E402
-from explorer.registry import DATASETS, geometry_of                         # noqa: E402
+from explorer.registry import DATASETS, LAMBDA, M_MINUS, M_PLUS, geometry_of  # noqa: E402
 
 RES = ROOT / "results"
 OUT = ROOT / "paper" / "generated"
@@ -140,6 +140,9 @@ def protocol_numbers():
 
 # ------------------------------------------------------------------ architecture, read from the models
 def architecture_numbers():
+    src = "explorer/registry.py"
+    for k, v in (("mplus", M_PLUS), ("mminus", M_MINUS), ("lambda", LAMBDA)):
+        put(f"train.{k}", v, f"{v:g}", src, "margin-loss constants used in training")
     for key, spec in DATASETS.items():
         model = spec.build_model(torch.device("cpu"))
         geo = geometry_of(model)
