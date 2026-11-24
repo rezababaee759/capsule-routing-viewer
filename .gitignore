@@ -5,19 +5,15 @@ models/
 # python / latex build artefacts
 __pycache__/
 *.pyc
-paper/*.aux
-paper/*.log
-paper/*.bbl
-paper/*.blg
-paper/*.out
-paper/*.toc
-paper/main.pdf
+paper/revision/*.aux
+paper/revision/*.log
+paper/revision/*.bbl
+paper/revision/*.blg
+paper/revision/*.out
+paper/revision/*.toc
 # manuscript sources (under review; not distributed with the code)
-paper/main.tex
-paper/references.bib
-paper/claims.yaml
-paper/citations.yaml
-paper/Definitions/
-paper/generated/
+paper/submitted/
+paper/revision/*
+!paper/revision/figures/
 # temporary pages that scripts/capture_app.py writes and loads for the screenshots
-paper/figures/raw/page_*.html
+paper/revision/figures/raw/page_*.html

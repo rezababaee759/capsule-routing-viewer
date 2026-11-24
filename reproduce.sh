@@ -38,10 +38,10 @@ captures()     {
 numbers()      { $PY scripts/make_numbers.py; }
 paper()        {
   # The manuscript sources are not distributed with the code while it is under review.
-  [ -f paper/main.tex ] || { echo "paper: paper/main.tex not present; skipped"; return 0; }
-  $PY scripts/check_paper.py && (cd paper && pdflatex -interaction=nonstopmode main.tex >/dev/null \
-                   && bibtex main >/dev/null && pdflatex -interaction=nonstopmode main.tex >/dev/null \
-                   && pdflatex -interaction=nonstopmode main.tex >/dev/null) && echo "paper/main.pdf built"; }
+  [ -f paper/revision/manuscript.tex ] || { echo "paper: paper/revision/manuscript.tex not present; skipped"; return 0; }
+  $PY scripts/check_paper.py && (cd paper/revision && pdflatex -interaction=nonstopmode manuscript.tex >/dev/null \
+                   && bibtex manuscript >/dev/null && pdflatex -interaction=nonstopmode manuscript.tex >/dev/null \
+                   && pdflatex -interaction=nonstopmode manuscript.tex >/dev/null) && echo "paper/revision/manuscript.pdf built"; }
 
 if [ $# -eq 0 ]; then tests; experiments; summary; figures; captures; numbers; paper
 else "$@"; fi

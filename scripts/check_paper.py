@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-Machine gate for the manuscript (paper/main.tex). Exits non-zero on any violation.
+Machine gate for the manuscript (paper/revision/manuscript.tex). Exits non-zero on any violation.
 
 1. No bare numbers.  Outside \\V{key}, references, citations, labels and layout
    arguments, prose contains no digits except in whitelisted names (CIFAR-10, 3D...).
    Inside math, only the notational digits 0, 1, 2 are allowed (squares, 1 + x, [0, 1)).
-2. Every \\V{key} exists in paper/generated/numbers.json (which make_numbers.py writes
+2. Every \\V{key} exists in paper/revision/generated/numbers.json (which make_numbers.py writes
    from the result files).
-3. Every \\cite key is in paper/references.bib AND marked verified in
-   paper/citations.yaml (checked against the real publication).
-4. Every \\claim{id} has an entry in paper/claims.yaml whose evidence resolves:
+3. Every \\cite key is in paper/revision/references.bib AND marked verified in
+   paper/revision/citations.yaml (checked against the real publication).
+4. Every \\claim{id} has an entry in paper/revision/claims.yaml whose evidence resolves:
      - number:  key present in numbers.json
      - file:    path exists (optional `contains:` text must occur in it)
      - json:    file + slash-path that exists in that JSON
@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PAPER = ROOT / "paper"
+PAPER = ROOT / "paper" / "revision"
 WHITELIST = ["CIFAR-10", "Fashion-MNIST", "3D", "2D", "conv1", "Plotly.js", "ReLU"]
 MATH_OK = set("012")
 
@@ -81,7 +81,7 @@ def line_of(full, needle_pos):
 
 
 def main():
-    tex_path = PAPER / "main.tex"
+    tex_path = PAPER / "manuscript.tex"
     raw = tex_path.read_text()
     tex = strip_comments(raw)
     errors = []
@@ -129,7 +129,7 @@ def main():
     for cid in sorted(used):
         c = ledger.get(cid)
         if c is None:
-            errors.append(f"claim {cid} used in main.tex but missing from claims.yaml")
+            errors.append(f"claim {cid} used in manuscript.tex but missing from claims.yaml")
             continue
         for ev in c.get("evidence", []):
             if "number" in ev:
@@ -154,7 +154,7 @@ def main():
         if not c.get("evidence"):
             errors.append(f"claim {cid}: no evidence listed")
     for cid in sorted(set(ledger) - used):
-        errors.append(f"claim {cid} in claims.yaml is not used in main.tex (stale)")
+        errors.append(f"claim {cid} in claims.yaml is not used in manuscript.tex (stale)")
     for para in re.split(r"\n\s*\n", b):
         if r"\V{" in para and r"\claim{" not in para and r"\begin{table" not in para \
                 and r"\caption" not in para and r"\abstract" not in para:

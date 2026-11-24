@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt                                              # n
 from matplotlib import font_manager as fm                                    # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-FIG = ROOT / "paper" / "figures"
+FIG = ROOT / "paper" / "revision" / "figures"
 FIG.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------- palette
@@ -103,7 +103,7 @@ def save(fig, name):
     fig.savefig(FIG / f"{name}.pdf", metadata={"CreationDate": None, "ModDate": None})
     fig.savefig(FIG / f"{name}.png", dpi=600, metadata={"Software": None})   # >= 300 dpi at print width
     plt.close(fig)
-    print(f"  saved paper/figures/{name}.pdf/.png")
+    print(f"  saved paper/revision/figures/{name}.pdf/.png")
 
 
 def panel_label(ax, letter, x=-0.02, y=1.04):
