@@ -5,7 +5,7 @@ Captures of the 3D routing cube for the paper (headless Chrome over CDP, 2x DPR)
 Needs a headless Chrome with --remote-debugging-port=9333 --remote-allow-origins='*'.
 Samples are the rule-selected case-study images (scripts/figure_data.py).
 
-Output: paper/figures/raw/hero_<dataset>.png, the full cube with the app's overlays (orbit view).
+Output: paper/revision/figures/raw/hero_<dataset>.png, the full cube with the app's overlays (orbit view).
 """
 
 import base64
@@ -25,7 +25,7 @@ from explorer import data as D, hero as H                                   # no
 from explorer.registry import DATASETS                                      # noqa: E402
 from figstyle import case_index                                             # noqa: E402
 
-RAW = ROOT / "paper" / "figures" / "raw"
+RAW = ROOT / "paper" / "revision" / "figures" / "raw"
 RAW.mkdir(parents=True, exist_ok=True)
 # Print legibility (hero only): the figure is shrunk to the text width, so the overlays are
 # enlarged, the usage hint (how to drag and click) is dropped, and the capsule card moves to the

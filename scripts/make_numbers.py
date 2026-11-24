@@ -3,8 +3,8 @@
 Every number printed in the manuscript, generated from the repository's artifacts.
 
 Writes
-  paper/generated/numbers.tex   \\V{key} definitions (an undefined key is a LaTeX error)
-  paper/generated/numbers.json  key -> {value, text, source, path, note}
+  paper/revision/generated/numbers.tex   \\V{key} definitions (an undefined key is a LaTeX error)
+  paper/revision/generated/numbers.json  key -> {value, text, source, path, note}
 
 Each entry records the file it was read from and the path inside it, so any value in
 the PDF can be traced back without reading this script. Nothing here is typed by
@@ -27,7 +27,7 @@ from explorer import attribution as AT                                       # n
 from explorer.registry import DATASETS, LAMBDA, M_MINUS, M_PLUS, geometry_of  # noqa: E402
 
 RES = ROOT / "results"
-OUT = ROOT / "paper" / "generated"
+OUT = ROOT / "paper" / "revision" / "generated"
 NUMBERS = {}
 
 
@@ -707,7 +707,7 @@ def write():
     lines.append("\\makeatother")
     (OUT / "numbers.tex").write_text("\n".join(lines) + "\n")
     (OUT / "numbers.json").write_text(json.dumps(dict(sorted(NUMBERS.items())), indent=1))
-    print(f"wrote {len(NUMBERS)} numbers to paper/generated/numbers.tex/.json")
+    print(f"wrote {len(NUMBERS)} numbers to paper/revision/generated/numbers.tex/.json")
 
 
 def main():
