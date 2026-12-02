@@ -187,10 +187,6 @@ def deletion_insertion(model, u, j, scores, steps=CURVE_STEPS, chunk=64, ks=None
     return ks / N, (phi_del / phi0).cpu().numpy(), (phi_ins / phi0).cpu().numpy()
 
 
-def auc(x, y):
-    return float(np.trapz(y, x))
-
-
 # ---------------------------------------------------------------- everything for one image
 def explain(model, x, with_curves=False, seed=0):
     """Full attribution bundle for one model input x: [1, C, H, W]."""

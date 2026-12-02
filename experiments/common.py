@@ -110,6 +110,20 @@ def versions():
     return out
 
 
+def numerics():
+    """The settings that decide the floating-point result of a run, as in force when called."""
+    return {"default_dtype": str(torch.get_default_dtype()),
+            "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
+            "matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
+            "float32_matmul_precision": torch.get_float32_matmul_precision(),
+            "cudnn_deterministic": torch.backends.cudnn.deterministic,
+            "cudnn_benchmark": torch.backends.cudnn.benchmark,
+            "deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
+            "deterministic_warn_only": torch.is_deterministic_algorithms_warn_only_enabled(),
+            "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+            "threads": torch.get_num_threads()}
+
+
 def provenance(**extra):
     return {
         "timestamp": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -118,6 +132,8 @@ def provenance(**extra):
         "git_commit": git_commit(),
         "versions": versions(),
         "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else platform.processor(),
+        "platform": platform.platform(),
+        "numerics": numerics(),
         "protocol": "experiments/PROTOCOL.md; constants in explorer/protocol.py",
         **extra,
     }

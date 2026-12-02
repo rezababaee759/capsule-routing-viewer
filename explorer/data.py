@@ -2,7 +2,7 @@
 A full trace of one forward pass through the CapsNet, plus its attributions.
 
 Everything is recomputed from public attributes of ``CapsuleNetwork`` (conv1,
-primary, digits.routing_module.W, decoder), so ``capsule_core.py`` stays untouched.
+primary, digits.routing_module.W, decoder); ``capsule_core.py`` is not modified.
 """
 
 import random
@@ -67,8 +67,8 @@ def trace_routing(model, x, spec):
             "agreement": (u_hat * v.unsqueeze(1)).sum(dim=-1).cpu().numpy(),
         })
 
-    # Reconstruction exactly as trained: decoder input masked to the predicted class.
-    # (CIFAR-10's decoder was trained against normalized pixels through a sigmoid and
+    # Reconstruction as in training, but with the decoder input masked to the predicted class
+    # instead of the label. (CIFAR-10's decoder was trained against normalised pixels through a sigmoid and
     # cannot represent them, so its output is not shown; see spec.mean.)
     recon = model.reconstruct(v_final).view(spec.in_channels, spec.img_size, spec.img_size)
     recon = None if spec.mean is not None else recon[0].clamp(0, 1).cpu().numpy()

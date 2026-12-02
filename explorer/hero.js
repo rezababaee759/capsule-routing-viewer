@@ -160,7 +160,7 @@ function init() {
   let raf = null;
   function stop() {
     state.playing = false; if (raf) cancelAnimationFrame(raf); raf = null;
-    document.getElementById('play').textContent = '▶ play routing';
+    document.getElementById('play').textContent = '► play routing';
   }
   function play() {
     if (state.playing) return stop();

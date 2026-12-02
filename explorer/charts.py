@@ -436,7 +436,7 @@ def attribution_scatter(attr, method):
     y = attr[method]
     k = max(1, int(np.ceil(TOPK_FRACS[0] * len(ex))))
     top = np.zeros(len(ex), bool)
-    top[np.argsort(-ex)[:k]] = True
+    top[np.argsort(-ex, kind="stable")[:k]] = True
     fig = go.Figure()
     for mask, color, name, size in [(~top, "rgba(88,196,221,0.35)", "other capsules", 4),
                                     (top, T.GOLD, f"true top {TOP_A}", 8)]:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CapsNet Routing Explorer
+Routing Explorer
 
 A full-page, 3Blue1Brown-styled tour of dynamic routing-by-agreement in trained
 CapsNets (MNIST, Fashion-MNIST, CIFAR-10), with live gradient-based capsule
@@ -26,8 +26,7 @@ from explorer import theme as T
 from explorer.protocol import SOFTMAX_TOL
 from explorer.registry import DATASETS, LAMBDA, M_MINUS, M_PLUS
 
-st.set_page_config(page_title="CapsNet Routing Explorer", page_icon="🧠", layout="wide",
-                   initial_sidebar_state="collapsed")
+st.set_page_config(page_title="Routing Explorer", layout="wide", initial_sidebar_state="collapsed")
 T.register_template()
 st.markdown(T.PAGE_CSS, unsafe_allow_html=True)
 
@@ -52,7 +51,7 @@ def _lists(obj):
 
 
 def plain(fig):
-    """Plotly 6 serializes numpy arrays as base64 'bdata', which the plotly.js
+    """Plotly 6 serialises numpy arrays as base64 'bdata', which the plotly.js
     bundled with Streamlit 1.29 cannot decode; hand it plain lists instead."""
     return _lists(fig.to_dict())
 
@@ -206,7 +205,7 @@ with tab1:
         f'convolutions turn the {geo.img_size}×{geo.img_size} image into a {geo.G}×{geo.G} grid, and at '
         f'each grid cell sit <span class="t">{geo.T} capsule types</span>, each a {geo.d_in}-dimensional vector. '
         'Its <span class="y">direction</span> encodes <i>how</i> a feature looks; its '
-        '<span class="y">length</span> encodes <i>how sure</i> the network is that the feature is there.')
+        '<span class="y">length</span> encodes <i>how strongly</i> the feature is present.')
     st.plotly_chart(plain(C.pipeline_figure(tr, classes)), **CHART)
     st.latex(rf"u_i \;=\; \operatorname{{squash}}\!\big(\mathrm{{Conv}}_{{{geo.k2}\times{geo.k2},\;s={geo.s2}}}\,"
              rf"(\mathrm{{ReLU}}(\mathrm{{Conv}}_{{{geo.k1}\times{geo.k1}}}\,x))\big)_i"
@@ -233,8 +232,8 @@ with tab1:
     st.markdown(f"#### All {geo.T} capsule types across the grid")
     u_lo = float(np.quantile(tr["u_norm"], 0.02))
     narrative(f'Each small map is one capsule type, coloured by length ‖u‖, scaled to this sample\'s range '
-              f'(98% of its capsules have ‖u‖ ≥ {u_lo:.3f}). Darker cells are where that type is '
-              '<i>less</i> sure its feature is present.')
+              f'(98% of its capsules have ‖u‖ ≥ {u_lo:.3f}). Darker cells are where that type '
+              'responds <i>less</i>.')
     st.plotly_chart(plain(C.capsule_types_figure(geo, tr["u_norm"])), **CHART)
 
 # ================================================================== Chapter II
@@ -281,7 +280,7 @@ with tab2:
 
     st.markdown(f"#### One capsule's routing, step by step: capsule {focus}")
     narrative('The logits b start at zero, so the first couplings are uniform. After each pass the '
-              'agreement û·v is added to b, and the softmax sharpens toward the classes this capsule '
+              'agreement û·v is added to b, and the softmax sharpens towards the classes this capsule '
               'agrees with. That is the whole algorithm.')
     st.plotly_chart(plain(C.routing_steps_figure(tr, focus, pred, classes)), **CHART)
     st.markdown(f"#### Where each {unit}'s evidence comes from")
@@ -292,7 +291,8 @@ with tab2:
 # ================================================================== Chapter III
 with tab3:
     narrative(
-        'A capsule\'s length should behave like a probability. The <span class="y">squash</span> keeps '
+        'A capsule\'s length is an internal score of the model for how strongly its entity is present, '
+        'not a calibrated probability. The <span class="y">squash</span> keeps '
         'each vector\'s direction, shrinks short vectors almost to zero, and lets long ones approach but '
         f'never reach length 1. The dots are this sample\'s {unit} capsules: '
         + (f'only the predicted one is pushed past m⁺ = {M_PLUS:g}. '
@@ -378,7 +378,7 @@ with tab5:
         outside = float(((xin < 0) | (xin > 1)).mean())
         r.markdown('<div class="card"><div class="k">reconstruction</div><p class="caption">Not shown for '
                    f'{spec.title}: its decoder ends in a sigmoid (range [0, 1]) but was trained against the '
-                   f'normalized input, and {100 * outside:.0f}% of this image\'s normalized pixel values lie '
+                   f'normalised input, and {100 * outside:.0f}% of this image\'s normalised pixel values lie '
                    'outside [0, 1], so the reconstruction cannot be compared with the input.</p></div>',
                    unsafe_allow_html=True)
 
@@ -387,7 +387,7 @@ with tab5:
     l.plotly_chart(plain(C.attribution_map_figure(A.grid_sum(geo, exact),
                                                   "Exact ablation, summed over capsule types")), **CHART)
     rows = []
-    for rank, ci in enumerate(np.argsort(-exact)[:10], 1):
+    for rank, ci in enumerate(np.argsort(-exact, kind="stable")[:10], 1):
         gxi, gyi, ti = geo.coords(ci)
         rows.append({"rank": rank, "capsule": int(ci), "grid (x, y)": f"({gxi}, {gyi})", "type": ti,
                      "exact Δ": float(exact[ci]), "Taylor": float(attr["taylor"][ci]),
@@ -424,4 +424,4 @@ with tab5:
         st.plotly_chart(plain(C.coupling_hist_figure(last["c"][hd], classes[hd], geo.K)), **CHART)
         dev = float(np.max(np.abs(last["c"].sum(axis=0) - 1.0)))
         st.markdown(f"Σ<sub>j</sub> c<sub>ij</sub> deviates from 1 by at most **{dev:.2e}** "
-                    f"{'✅ softmax over classes holds' if dev < SOFTMAX_TOL else '⚠️'}", unsafe_allow_html=True)
+                    f"{'✓ softmax over classes holds' if dev < SOFTMAX_TOL else '✗ above the softmax tolerance'}", unsafe_allow_html=True)

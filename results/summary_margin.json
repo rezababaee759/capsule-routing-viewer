@@ -1271,12 +1271,12 @@
   }
  },
  "provenance": {
-  "timestamp": "2026-11-05T15:38:03",
+  "timestamp": "2026-12-01T14:03:31",
   "argv": [
    "experiments/summarize.py"
   ],
-  "code_fingerprint": "0dac31e2ce8b2cc9a8c866fd8d594082",
-  "git_commit": "a0e788133ebb4ce6bb923abfaf9b9ca41a1e8b15",
+  "code_fingerprint": "d447db8ec8162f041df437e64c597189",
+  "git_commit": "3ecb435be1cc097ad838be5cace8305f3d31e127",
   "versions": {
    "python": "3.10.0",
    "torch": "2.0.1+cu118",
@@ -1290,7 +1290,20 @@
    "torchvision": "0.15.2+cu118"
   },
   "device": "NVIDIA GeForce RTX 4090",
-  "protocol": "experiments/PROTOCOL.md (incl. amendments); constants in explorer/protocol.py",
+  "platform": "Linux-6.8.0-106-generic-x86_64-with-glibc2.39",
+  "numerics": {
+   "default_dtype": "torch.float32",
+   "cudnn_allow_tf32": true,
+   "matmul_allow_tf32": false,
+   "float32_matmul_precision": "highest",
+   "cudnn_deterministic": false,
+   "cudnn_benchmark": false,
+   "deterministic_algorithms": false,
+   "deterministic_warn_only": false,
+   "cublas_workspace_config": null,
+   "threads": 10
+  },
+  "protocol": "experiments/PROTOCOL.md; constants in explorer/protocol.py",
   "inputs": {
    "mnist/seed42": "730a4ae0fc3834948bc603b8eb819c81",
    "mnist/seed123": "4ef795f7c07596adfb652d20969e2d66",

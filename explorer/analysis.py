@@ -31,7 +31,7 @@ def grid_sum(geo, values):
 
 def topk_overlap(scores, reference, frac=TOPK_FRACS[0]):
     k = max(1, int(np.ceil(frac * len(reference))))
-    return len(set(np.argsort(-scores)[:k]) & set(np.argsort(-reference)[:k])) / k
+    return len(set(np.argsort(-scores, kind="stable")[:k]) & set(np.argsort(-reference, kind="stable")[:k])) / k
 
 
 def agreement(scores, reference):

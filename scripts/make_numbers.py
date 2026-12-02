@@ -3,8 +3,9 @@
 Every number printed in the manuscript, generated from the repository's artifacts.
 
 Writes
-  paper/revision/generated/numbers.tex   \\V{key} definitions (an undefined key is a LaTeX error)
-  paper/revision/generated/numbers.json  key -> {value, text, source, path, note}
+  paper/revision/generated/numbers.json  every key -> {value, text, source, path, note}
+  paper/revision/generated/numbers.tex   \\V{key} definitions of the keys that manuscript.tex and
+                                         response_to_reviewers.tex use (an undefined key is a LaTeX error)
 
 Each entry records the file it was read from and the path inside it, so any value in
 the PDF can be traced back without reading this script. Nothing here is typed by
@@ -12,6 +13,7 @@ hand except formatting choices.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -25,8 +27,10 @@ sys.path.insert(0, str(ROOT / "experiments"))
 from explorer import protocol as P                                           # noqa: E402
 from explorer import attribution as AT                                       # noqa: E402
 from explorer.registry import DATASETS, LAMBDA, M_MINUS, M_PLUS, geometry_of  # noqa: E402
+from training import train as TR                                             # noqa: E402
 
 RES = ROOT / "results"
+SUBMITTED = ROOT / "paper" / "submitted" / "generated" / "numbers.json"
 OUT = ROOT / "paper" / "revision" / "generated"
 NUMBERS = {}
 
@@ -106,15 +110,13 @@ def protocol_numbers():
     seeds = [v.replace("seed", "") for v in P.SEED_VARIANTS]
     put("prot.trainseeds", seeds, ", ".join(seeds[:-1]) + " and " + seeds[-1], src, "SEED_VARIANTS")
     for key, v in (("prot.nseeds", len(P.SEED_VARIANTS)), ("prot.ndatasets", len(P.DATASETS)),
-                   ("prot.ntests", len(P.CONFIRMATORY) * len(P.DATASETS)), ("prot.gaten", P.GATE_N_PER_DATASET)):
+                   ("prot.ntests", len(P.CONFIRMATORY) * len(P.DATASETS))):
         put(key + ".word", v, WORDS[v], src, "number word for prose")
     put("prot.ndatasets", len(P.DATASETS), str(len(P.DATASETS)), src, "len(DATASETS)")
     put("prot.nmodels", len(P.DATASETS) * len(P.VARIANTS), str(len(P.DATASETS) * len(P.VARIANTS)), src,
         "len(DATASETS)*len(VARIANTS)")
-    put("prot.randperclass", P.RANDOMIZATION_PER_CLASS, str(P.RANDOMIZATION_PER_CLASS), src,
-        "RANDOMIZATION_PER_CLASS")
-    put("prot.nrand", P.RANDOMIZATION_PER_CLASS * 10, str(P.RANDOMIZATION_PER_CLASS * 10), src,
-        "RANDOMIZATION_PER_CLASS*10")
+    put("prot.nmodels.word", len(P.DATASETS) * len(P.VARIANTS), WORDS[len(P.DATASETS) * len(P.VARIANTS)], src,
+        "the number of runs, as a word")
     put("prot.costreps", P.COST_REPS_GPU, str(P.COST_REPS_GPU), src, "COST_REPS_GPU")
     put("prot.costwarm", P.COST_WARMUP_GPU, str(P.COST_WARMUP_GPU), src, "COST_WARMUP_GPU")
     put("prot.costrepscpu", P.COST_REPS_CPU, str(P.COST_REPS_CPU), src, "COST_REPS_CPU")
@@ -124,13 +126,16 @@ def protocol_numbers():
     put("prot.misseed", P.SEED + P.MISCLASSIFIED_SEED_OFFSET, str(P.SEED + P.MISCLASSIFIED_SEED_OFFSET), src,
         "SEED + MISCLASSIFIED_SEED_OFFSET")
     put("prot.interactivems", P.INTERACTIVE_MS, str(P.INTERACTIVE_MS), src, "INTERACTIVE_MS")
+    for name, limit in zip(("instant", "flow", "attention"), P.RESPONSE_LIMITS_MS):
+        put(f"prot.limit.{name}", limit / 1e3, f"{limit / 1e3:g}", src, f"RESPONSE_LIMITS_MS ({name}), in seconds")
+    put("prot.costimages", P.COST_IMAGES, str(P.COST_IMAGES), src, "COST_IMAGES")
+    put("prot.costappwarm.word", P.COST_APP_WARMUP, WORDS[P.COST_APP_WARMUP], src, "COST_APP_WARMUP")
+    put("prot.costfirstloads.word", P.COST_FIRST_LOADS, WORDS[P.COST_FIRST_LOADS], src, "COST_FIRST_LOADS")
     put("prot.routemin", P.ROUTE_DRAW_MIN, f"{P.ROUTE_DRAW_MIN:g}", src, "ROUTE_DRAW_MIN")
-    put("prot.gaten", P.GATE_N_PER_DATASET, str(P.GATE_N_PER_DATASET), src, "GATE_N_PER_DATASET")
     put("prot.figcurves", P.FIG_CURVES_PER_CLASS * 10, str(P.FIG_CURVES_PER_CLASS * 10), src,
         "FIG_CURVES_PER_CLASS*10")
     put("prot.figcurvesper", P.FIG_CURVES_PER_CLASS, str(P.FIG_CURVES_PER_CLASS), src, "FIG_CURVES_PER_CLASS")
     put("prot.figmagper", P.FIG_MAGNITUDE_PER_CLASS, str(P.FIG_MAGNITUDE_PER_CLASS), src, "FIG_MAGNITUDE_PER_CLASS")
-    put("prot.gateseed", P.GATE_PICK_SEED, str(P.GATE_PICK_SEED), src, "GATE_PICK_SEED")
     put("prot.figmag", P.FIG_MAGNITUDE_PER_CLASS * 10, str(P.FIG_MAGNITUDE_PER_CLASS * 10), src,
         "FIG_MAGNITUDE_PER_CLASS*10")
     put("mag.farfactor", P.FAR_FACTOR, f"{P.FAR_FACTOR:g}", src, "FAR_FACTOR")
@@ -146,6 +151,13 @@ def architecture_numbers():
     src = "explorer/registry.py"
     for k, v in (("mplus", M_PLUS), ("mminus", M_MINUS), ("lambda", LAMBDA)):
         put(f"train.{k}", v, f"{v:g}", src, "margin-loss constants used in training")
+    src = "training/train.py"
+    for k, name in (("epochs", "EPOCHS"), ("lr", "LEARNING_RATE"), ("batch", "BATCH_SIZE"),
+                    ("clip", "GRAD_CLIP_NORM"), ("recon", "RECON_WEIGHT"),
+                    ("croppad", "CROP_PADDING"), ("plateau.factor", "PLATEAU_FACTOR"),
+                    ("plateau.patience", "PLATEAU_PATIENCE")):
+        v = getattr(TR, name)
+        put(f"train.{k}", v, f"{v:g}", src, name)
     for key, spec in DATASETS.items():
         model = spec.build_model(torch.device("cpu"))
         geo = geometry_of(model)
@@ -380,6 +392,158 @@ def additivity_numbers(S):
         "the text says the MNIST additivity set holds no misclassified image"
 
 
+RUN_MEASURES = (
+    ("rise.above", "by_tau/1.0/pre_rise_above_tol/mean", pct),
+    ("rise", "by_tau/1.0/pre_rise/median", lambda v: dec(v, 2)),
+    ("hasfloor", "has_k_floor/mean", pct),
+    ("abovebudget", "grid_rebound_above_budget/mean", pct),
+    ("grid.route.min", "grid/route/min/median", lambda v: dec(v, 3)),
+    ("grid.frozen.min", "grid/frozen/min/median", lambda v: dec(v, 3)),
+    ("grid.route.rebound", "grid/route/rebound/median", lambda v: dec(v, 2)),
+    ("grid.frozen.rebound", "grid/frozen/rebound/median", lambda v: dec(v, 2)),
+    ("ownrise", "by_tau/1.0/frozen_own_pre_rise/median", lambda v: dec(v, 2)),
+    ("kplus.cosfrozen", "points/kplus/cos_frozen/median", lambda v: dec(v, 2)),
+    ("kmin.cosroute", "cos_route_at_pre_kmin/median", lambda v: dec(v, 2)),
+    ("kmin.flip", "flip_at_pre_kmin/mean", pct),
+    ("tau10.rise.above", "by_tau/10.0/pre_rise_above_tol/mean", pct),
+)
+PER_RUN = (
+    ("rise.above", "by_tau/1.0/pre_rise_above_tol/mean", lambda v: pct(v, 2)),
+    ("rise", "by_tau/1.0/pre_rise/median", lambda v: dec(v, 2)),
+    ("kplusfrac", "by_tau/1.0/kplus_frac/median", pct),
+    ("kmin.IR", "points/pre_kmin/I_R/median", lambda v: dec(v, 2)),
+    ("kplus.IR", "points/kplus/I_R/median", lambda v: dec(v, 2)),
+    ("grid.route.rebound", "grid/route/rebound/median", lambda v: dec(v, 2)),
+    ("grid.frozen.rebound", "grid/frozen/rebound/median", lambda v: dec(v, 2)),
+    ("kplus.cosfrozen", "points/kplus/cos_frozen/median", lambda v: dec(v, 2)),
+    ("tau", "calibration/tau", sci),
+    ("tauc", "calibration/tau_c", sci),
+)
+
+
+def additivity_run_numbers(S):
+    """The additivity analysis on the three runs of each dataset: ranges over the runs, values
+    per run, and the other runs at the tolerance of the reference run."""
+    src = "results/summary.json"
+    for v in P.SEED_VARIANTS:
+        put(f"prot.seedlabel.{v}", int(v[4:]), v[4:], "explorer/protocol.py", "SEED_VARIANTS")
+    below = total = 0
+    for ds in P.DATASETS:
+        ref = P.REFERENCE_VARIANT[ds]
+        block = lambda v: ("additivity", ds) if v == ref else ("additivity_runs", f"{ds}/{v}")
+        runs = {v: S[block(v)[0]][block(v)[1]] for v in P.SEED_VARIANTS}
+        shares = [get(runs[ref], "by_tau/1.0/pre_rise_above_tol/mean")]
+        for short, path, f in RUN_MEASURES:
+            vals = [get(runs[v], path) for v in P.SEED_VARIANTS]
+            for end, x in (("min", min(vals)), ("max", max(vals))):
+                put(f"add.{ds}.{short}.seed{end}", x, f(x), src,
+                    f"{end} over the three runs of {path} (additivity, additivity_runs)")
+        for v in P.SEED_VARIANTS:
+            for short, path, f in PER_RUN:
+                x = get(runs[v], path)
+                put(f"add.{ds}.{v}.{short}", x, f(x), src, "/".join(block(v)) + f"/{path}")
+            if v == ref:
+                continue
+            T = S["additivity_reference_tolerance"][f"{ds}/{v}"]
+            x = T["by_tau"]["1.0"]["pre_rise_above_tol"]["mean"]
+            put(f"add.{ds}.{v}.reftol.rise.above", x, pct(x, 2), src,
+                f"additivity_reference_tolerance/{ds}/{v}/by_tau/1.0/pre_rise_above_tol/mean")
+            total += 1
+            shares.append(x)
+            below += T["tolerance"]["tau"] < T["calibration"]["tau"]
+        put(f"add.{ds}.reftol.rise.above.seedmin", min(shares), pct(min(shares)), src,
+            f"min over the three runs of by_tau/1.0/pre_rise_above_tol/mean (additivity, additivity_reference_tolerance)")
+        for short, path, _ in PER_RUN:
+            if f"add.{ds}.{short}" in NUMBERS:
+                assert NUMBERS[f"add.{ds}.{ref}.{short}"]["value"] == NUMBERS[f"add.{ds}.{short}"]["value"], short
+        assert all(r["by_tau"][str(min(P.ADDITIVITY_TOL_SENSITIVITY))]["pre_rise_above_tol"]["mean"] == 1.0
+                   for r in runs.values()), "the text says: every image of every run at the smallest tolerance"
+        assert all(get(r, "points/kplus/cos_frozen/median") < -0.8 for r in runs.values()), \
+            "the text says: the median direction is reversed at k+ on every run"
+        if ds == "mnist":
+            assert all(get(r, "by_tau/1.0/pre_rise_above_tol/mean") == 1.0 for r in runs.values()), \
+                "the text says: a rise on every MNIST image of every run"
+    for key, n in (("add.reftol.below", below), ("add.reftol.runs", total)):
+        put(key, n, str(n), src, "additivity_reference_tolerance/*/tolerance/tau against calibration/tau")
+        put(f"{key}.word", n, WORDS[n], src, "additivity_reference_tolerance/*/tolerance/tau against calibration/tau")
+
+    ds, v = "fashionmnist", "seed456"
+    rel = f"results/additivity/{ds}_{v}_additivity_reference_tolerance.json"
+    run = load(rel)
+    tau_c, own_tau_c = run["provenance"]["tolerance"]["tau_c"], run["calibration"]["tau_c"]
+    rest = [r for r in run["records"] if not r["by_tau"]["1.0"]["pre_rise"] > tau_c]
+    T = S["additivity_reference_tolerance"][f"{ds}/{v}"]["by_tau"]["1.0"]["pre_rise_above_tol"]
+    assert len(rest) == round((1 - T["mean"]) * T["n"]), "images without a rise: records against the summary"
+    assert all(r["correct"] for r in rest), "the text says: all correctly classified"
+    assert all(r["grid"]["route"]["rebound"] > r["rebound_budget"] + own_tau_c for r in rest), \
+        "the text says: all rebound above the sum of their negative effects"
+    counts = np.bincount([r["label"] for r in rest], minlength=len(DATASETS[ds].classes))
+    top = np.argsort(-counts, kind="stable")[:3]
+    b = f"add.{ds}.{v}.reftol.norise"
+    put(b, len(rest), intc(len(rest)), rel, "records without by_tau/1.0/pre_rise > provenance/tolerance/tau_c")
+    put(f"{b}.top", int(counts[top].sum()), intc(counts[top].sum()), rel,
+        "of these, records in the three classes with the most such images")
+    for i, c in enumerate(top, 1):
+        put(f"{b}.class{i}", int(c), DATASETS[ds].classes[c], rel, "label of these records, by count", "class name")
+
+
+def tolerance_numbers(S):
+    """The rise before k+ with one tolerance scaled alone, the images that lose the rise at the
+    largest scale, and the images with neither a rise nor a rebound above the negative effects."""
+    hi = max(P.ADDITIVITY_TOL_SENSITIVITY)
+    change, exceptions, before_min, neither_hi, budget_change = [], [], [], [], []
+    for ds in P.DATASETS:
+        ref = P.REFERENCE_VARIANT[ds]
+        for v in P.SEED_VARIANTS:
+            rel = f"results/additivity/{ds}_{v}_additivity.json"
+            run = load(rel)
+            tau_c, recs = run["calibration"]["tau_c"], run["records"]
+            block = S["additivity"][ds] if v == ref else S["additivity_runs"][f"{ds}/{v}"]
+            rise = {f: np.array([r["by_tau"][str(f)]["pre_rise"] for r in recs]) for f in (1.0, hi)}
+            rebound = np.array([r["grid"]["route"]["rebound"] for r in recs])
+            budget = np.array([r["rebound_budget"] for r in recs])
+            main, both = rise[1.0] > tau_c, rise[hi] > hi * tau_c
+            only_delta, only_delta_c = rise[hi] > tau_c, rise[1.0] > hi * tau_c
+            for f, above in ((1.0, main), (hi, both)):
+                assert abs(above.mean() - block["by_tau"][str(f)]["pre_rise_above_tol"]["mean"]) < 1e-12, (ds, v, f)
+            assert not (both & ~main).any(), "the text says: no image gains a rise at the larger tolerances"
+            assert not (~main & ~(rebound > budget + tau_c)).any(), \
+                "the text says: on every image of every run a rise before k+ or a rebound above the negative effects"
+            lost = main & ~both
+            change.append(main.mean() - only_delta_c.mean())
+            budget_change.append((rebound > budget + tau_c).mean() - (rebound > budget + hi * tau_c).mean())
+            neither_hi.append(int((~both & ~(rebound > budget + hi * tau_c)).sum()))
+            if lost.any():
+                exceptions.append(int((lost & ~(rebound > budget + tau_c)).sum()))
+                kplus = np.array([r["by_tau"][str(hi)]["kplus"] for r in recs])
+                kmin = np.array([r["by_tau"]["1.0"]["pre_kmin"] for r in recs])
+                before_min.append(float((kplus <= kmin)[lost].mean()))
+                assert v != ref or exceptions[-1] == 0, "the text says: all on the most accurate runs"
+            if v == ref:
+                for short, share, what in (("delta", only_delta, f"by_tau/{hi}/pre_rise > calibration/tau_c"),
+                                           ("deltac", only_delta_c, f"by_tau/1.0/pre_rise > {hi:g} * calibration/tau_c")):
+                    put(f"add.{ds}.tau10.only.{short}", float(share.mean()), pct(share.mean()), rel, f"share of records with {what}")
+                put(f"add.{ds}.tau10.lost", int(lost.sum()), intc(int(lost.sum())), rel,
+                    f"records with a rise above tolerance at scale 1.0 and not at scale {hi:g}")
+                if lost.any():
+                    x = float(np.median(rebound[lost]))
+                    put(f"add.{ds}.tau10.lost.rebound", x, dec(x, 2), rel, "median grid/route/rebound of these records")
+    src = "results/additivity/*_additivity.json"
+    put("add.tau10.only.deltac.maxchange", 100 * max(change), dec(100 * max(change), 1), src,
+        f"largest fall of the share of images with a rise, in percentage points, over the nine runs when only tau_c is scaled by {hi:g}")
+    put("add.tau10.budget.maxchange", 100 * max(budget_change), dec(100 * max(budget_change), 1), src,
+        f"largest fall of the share of images with a rebound above rebound_budget + tau_c, in percentage points, "
+        f"over the nine runs when tau_c is scaled by {hi:g}")
+    put("add.tau10.lost.beforemin.min", min(before_min), f"{int(100 * min(before_min))}\\%", src,
+        f"lowest share over the runs, among the images that lose the rise, of by_tau/{hi}/kplus <= by_tau/1.0/pre_kmin")
+    put("add.tau10.lost.nobudget.max.word", max(exceptions), WORDS[max(exceptions)], src,
+        "largest number on a run of images that lose the rise and do not rebound above rebound_budget + tau_c")
+    put("add.tau10.neither.max.word", max(neither_hi), WORDS[max(neither_hi)], src,
+        f"largest number on a run of images with neither a rise above {hi:g} tau_c before k+ at {hi:g} tau "
+        f"nor a rebound above rebound_budget + {hi:g} tau_c")
+    assert max(change) < 0.05 and min(before_min) > 0.5
+
+
 def confirmatory_numbers(S):
     src = "results/summary.json"
     for i, r in enumerate(S["confirmatory"]):
@@ -449,15 +613,25 @@ def run_range_numbers(S):
                 f"max over seeds of robustness/{ds}/{m}/p1/per_checkpoint_mean")
         for m in ("taylor", "taylor_frozen"):
             lo, hi = rng([R[m]["tau"]["per_checkpoint_median"][v] for v in P.SEED_VARIANTS])
-            put(f"rob.{ds}.{MKEY[m]}.tau.seedrange", [lo, hi], dec(lo) if dec(lo) == dec(hi) else f"{dec(lo)}--{dec(hi)}",
+            put(f"rob.{ds}.{MKEY[m]}.tau.seedrange", [lo, hi], dec(lo) if dec(lo) == dec(hi) else f"{dec(lo)}\\text{{--}}{dec(hi)}",
                 src, f"range over seeds of robustness/{ds}/{m}/tau/per_checkpoint_median")
             put(f"rob.{ds}.{MKEY[m]}.tau.seedmin", lo, dec(lo), src,
                 f"min over seeds of robustness/{ds}/{m}/tau/per_checkpoint_median")
             put(f"rob.{ds}.{MKEY[m]}.tau.seedmax", hi, dec(hi), src,
                 f"max over seeds of robustness/{ds}/{m}/tau/per_checkpoint_median")
         for other in ("taylor_frozen", "coupling"):
-            d = [R["taylor"]["p1"]["per_checkpoint_mean"][v] - R[other]["p1"]["per_checkpoint_mean"][v]
-                 for v in P.SEED_VARIANTS]
+            gain = {v: R["taylor"]["p1"]["per_checkpoint_mean"][v] - R[other]["p1"]["per_checkpoint_mean"][v]
+                    for v in P.SEED_VARIANTS}
+            d = list(gain.values())
+            ref, rest = gain[P.REFERENCE_VARIANT[ds]], [g for v, g in gain.items() if v != P.REFERENCE_VARIANT[ds]]
+            assert min(d) > 0, "the text says: the mean gains are positive on every run"
+            hyp = {o: h for h, o in P.CONFIRMATORY}[other]
+            assert abs(ref - NUMBERS[f"conf.{hyp}.{ds}.diff"]["value"]) < 1e-9, "the gain of the most accurate run is the tested difference"
+            where = {("mnist", "taylor_frozen"): ref > max(rest), ("mnist", "coupling"): ref < min(rest),
+                     ("fashionmnist", "taylor_frozen"): min(rest) < ref < max(rest),
+                     ("fashionmnist", "coupling"): min(rest) < ref < max(rest),
+                     ("cifar10", "taylor_frozen"): ref < min(rest), ("cifar10", "coupling"): ref < min(rest)}
+            assert where[ds, other], "the text says: where the gain of the most accurate run lies among the runs"
             pp = lambda v: f"{100 * v:.1f}"
             put(f"rob.{ds}.diff.{MKEY[other]}.seedmin", min(d), pp(min(d)), src,
                 f"min over seeds of taylor minus {other} mean P@1%", "percentage points")
@@ -520,34 +694,94 @@ def margin_numbers():
         put(f"mag.{ds}.far.seedmax", max(vals), pct(max(vals)), src, f"max over seeds of runs/{ds}/seed*/top_set_ratio/share_far")
 
 
+def submitted():
+    """Numbers of the submitted manuscript, which the response letter compares with; empty where
+    the frozen copy of the submitted manuscript is not present."""
+    return json.loads(SUBMITTED.read_text()) if SUBMITTED.exists() else {}
+
+
 def sanity_numbers():
     stages = {"routing W": "W", "+ primary conv": "primary", "+ conv1": "conv1"}
+    first, last = "routing W", "+ conv1"
+    aware = [m for m in P.SANITY_METHODS if m != "activation"]
+    targets = {"own": "own_class", "fixed": "fixed_class"}
+    before = submitted()
+
+    def span(key, vals, f, src, path):
+        lo, hi = min(vals), max(vals)
+        text = f(lo) if f(lo) == f(hi) else f(lo).replace("\\%", "") + "\\text{--}" + f(hi)
+        put(key + ".range", [lo, hi], text, src, f"range over the three runs of {path}")
+
+    def mean_overlap(recs, st, block):
+        rows = [r["stages"][st]["controls"][block] if block == "class_only" else r["stages"][st][block] for r in recs]
+        return float(np.mean([b["overlap"]["exact"] for b in rows if b is not None]))
+
+    overall, tve_low, gap = [], [], {}
     for ds in P.DATASETS:
-        src = f"results/sanity/{ds}.json"
-        s = load(src)["median_similarity"]
-        for st, short in stages.items():
-            for m in ("exact", "taylor", "taylor_frozen", "g_A", "g_C", "coupling", "activation"):
-                v = s[st][m]
-                put(f"san.{ds}.{short}.{MKEY.get(m, m)}", v, dec(v, 2), src, f"median_similarity/{st}/{m}")
-            v = s[st]["taylor_vs_exact_randomized"]
-            put(f"san.{ds}.{short}.tve", v, dec(v, 3), src, f"median_similarity/{st}/taylor_vs_exact_randomized")
-        recs = load(src)["records"]
-        for st, short in stages.items():
-            v = float(np.mean([r["stages"][st]["pred"] != r["pred_trained"] for r in recs]))
-            put(f"san.{ds}.{short}.classchange", v, pct(v, 0), src,
-                f"mean(records/*/stages/{st}/pred != records/*/pred_trained)")
-        aware = [m for m in P.SANITY_METHODS if m != "activation"]
-        same = [r for r in recs if r["stages"]["routing W"]["pred"] == r["pred_trained"]]
-        put(f"san.{ds}.W.nsame", len(same), str(len(same)), src,
-            "count(records/* with stages/routing W/pred == pred_trained)")
-        if same:
-            v = max(abs(float(np.median([r["stages"]["routing W"]["similarity"][m] for r in same])))
-                    for m in ("exact", "taylor"))
-            put(f"san.{ds}.W.samemax", v, dec(v, 2), src,
-                "max |median similarity| of exact and taylor, routing W stage, images whose class is unchanged")
-        absmax = max(abs(s[st][m]) for st in stages for m in aware)
-        put(f"san.{ds}.absmax", absmax, dec(absmax, 3), src,
-            f"max |median_similarity| over stages and {aware}")
+        src = f"results/sanity/{ds}_*.json"
+        files = {v: load(f"results/sanity/{ds}_{v}.json") for v in P.SEED_VARIANTS}
+        S = {v: f["summary"]["stages"] for v, f in files.items()}
+        R = {v: f["records"] for v, f in files.items()}
+        indices = [f["provenance"]["indices"] for f in files.values()]
+        assert all(i == indices[0] and len(i) == P.N_PER_CLASS * 10 for i in indices), ds
+        assert all(f["provenance"]["per_class"] == P.N_PER_CLASS for f in files.values()), ds
+        for v in P.SEED_VARIANTS:
+            for st in stages:
+                for block, measures in S[v][st].items():
+                    if isinstance(measures, dict):
+                        cells = [c for q in measures.values() for c in (q.values() if "median" not in q else [q])]
+                        assert all(c["undefined"] == 0 for c in cells), (ds, v, st, block)
+        for short, block in targets.items():
+            x = max(abs(S[v][st][block]["similarity"][m]["median"])
+                    for v in P.SEED_VARIANTS for st in stages for m in aware)
+            put(f"san.{ds}.{short}.absmax", x, dec(x, 3), src,
+                f"max |summary/stages/*/{block}/similarity/*/median| over the three runs, the stages and {aware}")
+            overall.append(x)
+        act = [S[v][first][block]["similarity"]["activation"]["median"] for v in P.SEED_VARIANTS for block in targets.values()]
+        assert all(abs(a - 1) < 1e-9 for a in act), ds
+        put(f"san.{ds}.W.activation", min(act), dec(min(act), 2), src,
+            f"min over the three runs and both target classes of summary/stages/{first}/*/similarity/activation/median")
+        span(f"san.{ds}.conv1.tve.fixed", [S[v][last]["fixed_class"]["taylor_vs_exact"]["median"] for v in P.SEED_VARIANTS],
+             lambda x: dec(x, 3), src, f"summary/stages/{last}/fixed_class/taylor_vs_exact/median")
+        tve_low += [S[v][last][block]["taylor_vs_exact"]["median"] for v in P.SEED_VARIANTS for block in targets.values()]
+        for st in (first, last):
+            span(f"san.{ds}.{stages[st]}.classchange", [S[v][st]["class_changed"] for v in P.SEED_VARIANTS],
+                 lambda x: pct(x, 0), src, f"summary/stages/{st}/class_changed")
+        same = {v: [r for r in R[v] if r["stages"][first]["pred"] == r["pred_trained"]] for v in P.SEED_VARIANTS}
+        span(f"san.{ds}.W.nsame", [len(same[v]) for v in P.SEED_VARIANTS], str, src,
+             f"count(records/* with stages/{first}/pred == pred_trained)")
+        x = max(abs(float(np.median([r["stages"][first]["fixed_class"]["similarity"][m] for r in same[v]])))
+                for v in P.SEED_VARIANTS for m in ("exact", "taylor"))
+        put(f"san.{ds}.W.samemax", x, dec(x, 2), src,
+            f"max over the three runs of |median similarity| of exact and taylor, stage {first}, images whose class is unchanged")
+        two = {(v, st): mean_overlap(R[v], st, "class_only") for v in P.SEED_VARIANTS for st in stages}
+        fix = {(v, st): mean_overlap(R[v], st, "fixed_class") for v in P.SEED_VARIANTS for st in stages}
+        assert all(fix[k] < two[k] for k in two), ds
+        gap[ds] = min(two[k] - fix[k] for k in two)
+        assert max(abs(S[v][st]["class_only"]["similarity"]["exact"]["median"])
+                   for v in P.SEED_VARIANTS for st in stages) < 0.05, "the text says: two classes nearly uncorrelated"
+        for short, vals, what in (("classonly", two, "controls/class_only"), ("fixed", fix, "fixed_class")):
+            lo, hi = min(vals.values()), max(vals.values())
+            path = f"mean over records of stages/*/{what}/overlap/exact, range over the three runs and the stages"
+            if short == "fixed":
+                put(f"san.{ds}.overlap.{short}.max", hi, pct(hi), src, path)
+            put(f"san.{ds}.overlap.{short}.range", [lo, hi], pct(lo).replace("\\%", "") + "\\text{--}" + pct(hi), src, path)
+        lengths = [x for v in P.SEED_VARIANTS for r in R[v] for st in stages for x in r["stages"][st]["lengths"]]
+        for end, x in (("min", min(lengths)), ("max", max(lengths))):
+            put(f"san.{ds}.lengths.{end}", x, dec(x, 2), src,
+                f"{end} of records/*/stages/*/lengths over the three runs, the stages, the images and the classes")
+        for key in (f"san.{ds}.absmax", f"san.{ds}.W.classchange", f"san.{ds}.conv1.classchange") if before else ():
+            put(f"submitted.{key}", before[key]["value"], before[key]["text"], "paper/submitted/generated/numbers.json", key)
+    assert gap["cifar10"] > max(gap["mnist"], gap["fashionmnist"]), "the text says: most clearly on CIFAR-10"
+    put("san.absmax", max(overall), dec(max(overall), 2), "results/sanity/*.json",
+        "max of san.<dataset>.<target>.absmax over the datasets and both target classes")
+    put("san.conv1.tve.min", min(tve_low), dec(min(tve_low), 2), "results/sanity/*.json",
+        f"min over datasets, runs and both target classes of summary/stages/{last}/*/taylor_vs_exact/median")
+    if before:
+        put("submitted.san.conv1.tve.min", before["san.cifar10.conv1.tve"]["value"], before["san.cifar10.conv1.tve"]["text"],
+            "paper/submitted/generated/numbers.json", "san.cifar10.conv1.tve")
+        put("submitted.prot.nrand", before["prot.nrand"]["value"], before["prot.nrand"]["text"],
+            "paper/submitted/generated/numbers.json", "prot.nrand")
 
 
 def cost_numbers():
@@ -562,10 +796,39 @@ def cost_numbers():
             ratio = c[ds][dev]["exact_ablation"]["median_ms"] / c[ds][dev]["gradient_attributions"]["median_ms"]
             put(f"cost.{ds}.{dev}.ratio", ratio, f"{ratio:,.0f}".replace(",", "{,}"), src,
                 f"exact_ablation/gradient_attributions ({dev})")
-        app = c[ds]["cuda"]["app"]
-        put(f"cost.{ds}.app.analysis", app["analysis_ms"], ms(app["analysis_ms"]), src, f"results/{ds}/cuda/app/analysis_ms")
-        put(f"cost.{ds}.app.page", app["page_build_ms"], ms(app["page_build_ms"]), src, f"results/{ds}/cuda/app/page_build_ms")
-        put(f"cost.{ds}.app.mb", app["page_mb"], dec(app["page_mb"], 1), src, f"results/{ds}/cuda/app/page_mb")
+        for dev in ("cuda", "cpu"):
+            app, base = c[ds][dev]["app"], f"results/{ds}/{dev}/app"
+            entries = [("first", "first_load_ms"), ("new", "new_image/total_ms"), ("rerun", "rerun_ms"),
+                       ("other", "new_image/other_ms"), ("plain", "new_image/total_without_timers_ms")]
+            entries += [(s, f"new_image/stages_ms/{s}") for s in app["new_image"]["stages_ms"]]
+            for short, path in entries:
+                d = get(app, path)
+                put(f"cost.{ds}.{dev}.app.{short}", d["median"], ms(d["median"]), src, f"{base}/{path}/median")
+                for end, v in zip(("min", "max"), d["range"]):
+                    put(f"cost.{ds}.{dev}.app.{short}.{end}", v, ms(v), src, f"{base}/{path}/range")
+                put(f"cost.{ds}.{dev}.app.{short}.s", d["median"] / 1e3, f"{d['median'] / 1e3:.1f}", src,
+                    f"{base}/{path}/median, in seconds")
+            v = app["new_image"]["page_mb"]["median"]
+            put(f"cost.{ds}.{dev}.app.mb", v, dec(v, 1), src, f"{base}/new_image/page_mb/median")
+            v = app["new_image"]["stages_ms"]["gradient"]["median"] / app["new_image"]["total_without_timers_ms"]["median"]
+            put(f"cost.{ds}.{dev}.app.gradshare", v, pct(v), src,
+                f"{base}/new_image: stages_ms/gradient/median over total_without_timers_ms/median")
+        put(f"cost.{ds}.app.nimages", len(c[ds]["cuda"]["app"]["images"]), str(len(c[ds]["cuda"]["app"]["images"])), src,
+            f"results/{ds}/cuda/app/images")
+    diffs = [abs(c[ds][dev]["app"]["new_image"]["total_ms"]["median"]
+                 / c[ds][dev]["app"]["new_image"]["total_without_timers_ms"]["median"] - 1)
+             for ds in P.DATASETS for dev in ("cuda", "cpu")]
+    put("cost.app.maxdiff", max(diffs), pct(max(diffs)), src,
+        "largest |total_ms/median over total_without_timers_ms/median - 1| over datasets and devices")
+    before = submitted()
+    if before:
+        for key in ("cost.cifar10.cpu.grad", "cost.cifar10.cpu.ratio", "cost.cifar10.cuda.exact"):
+            put(f"submitted.{key}", before[key]["value"], before[key]["text"], "paper/submitted/generated/numbers.json", key)
+        change = max(abs(NUMBERS[k]["value"] / before[k]["value"] - 1) for k in before
+                     if k.startswith("cost.") and k in NUMBERS and isinstance(before[k]["value"], float)
+                     and k.split(".")[-1] in ("fwd", "grad", "exact"))
+        put("cost.remeasured.maxchange", change, pct(change, 0), src,
+            "largest relative change of a repeated timing against the submitted file")
     prov = load(src)["provenance"]
     put("cost.gpu", prov["device"], prov["device"].replace("NVIDIA GeForce ", ""), src, "provenance/device")
     put("env.cputhreads", prov["cpu_threads"], str(prov["cpu_threads"]), src, "provenance/cpu_threads")
@@ -574,75 +837,387 @@ def cost_numbers():
         put(f"env.{k}", v, v, src, f"provenance/versions/{k}")
 
 
-def gate_numbers():
-    src = "results/gates.json"
-    a = load(src)
+def tie_numbers():
+    orders = ("lower_index", "higher_index", "random_expected", "largest", "smallest")
+    med = lambda f: lambda R: float(np.median([f(r) for r in R]))
+    mean = lambda f: lambda R: float(np.mean([f(r) for r in R]))
+    p2 = lambda v: pct(v, 2)
+    measures = [
+        ("depends", mean(lambda r: r["top1"]["depends"]), pct, "share of records with top1/depends"),
+        ("single", mean(lambda r: r["top1"]["single_group"]), pct, "share of records with top1/single_group"),
+        ("group", lambda R: float(np.median([r["top1"]["tied"] for r in R if r["top1"]["single_group"]] or [0])),
+         lambda v: f"{v:.0f}", "median of top1/tied over the records with top1/single_group"),
+        ("distinct", med(lambda r: r["distinct"]), lambda v: intc(int(v)), "median(records/*/distinct)"),
+        ("atone", mean(lambda r: (r["above_one"] + r["at_one"]) / r["N"]), lambda v: pct(v, 0),
+         "mean over records of (above_one + at_one) / N"),
+        ("norm", med(lambda r: r["norm_before_squash"]["median"]), lambda v: intc(int(round(v))) if v >= 100 else dec(v, 1),
+         "median over records of norm_before_squash/median"),
+        ("p1.double", mean(lambda r: r["rank"]["double_precision"]["p1"]), p2, "mean(records/*/rank/double_precision/p1)"),
+        ("p5.double", mean(lambda r: r["rank"]["double_precision"]["p5"]), p2, "mean(records/*/rank/double_precision/p5)"),
+    ]
+    for o in orders:
+        measures.append((f"p1.{o}", mean(lambda r, o=o: r["top1"]["p"][o]), p2, f"mean(records/*/top1/p/{o})"))
+        measures.append((f"p5.{o}", mean(lambda r, o=o: r["top5"]["p"][o]), pct, f"mean(records/*/top5/p/{o})"))
+    val, runs = {}, {}
     for ds in P.DATASETS:
-        rows = a[ds]["rows"]
-        md = a[ds]["max_abs_diff"]
-        for k in ("p1", "tau", "rho", "phi"):
-            put(f"gate.{ds}.maxdiff.{k}", md[k], sci(md[k]) if md[k] else "0", src, f"{ds}/max_abs_diff/{k}")
-        put(f"gate.{ds}.predagree", a[ds]["pred_agreement"], pct(a[ds]["pred_agreement"], 0), src, f"{ds}/pred_agreement")
-        f = lambda key: float(np.median([r[key] for r in rows]))
-        put(f"gate.{ds}.r2", f("loglog_r2_top5"), dec(f("loglog_r2_top5"), 4), src, f"median({ds}/rows/*/loglog_r2_top5)")
-        put(f"gate.{ds}.r2min", min(r["loglog_r2_top5"] for r in rows),
-            dec(min(r["loglog_r2_top5"] for r in rows), 3), src, f"min({ds}/rows/*/loglog_r2_top5)")
-        put(f"gate.{ds}.llslope", f("loglog_slope_top5"), dec(f("loglog_slope_top5"), 2), src,
-            f"median({ds}/rows/*/loglog_slope_top5)")
-        put(f"gate.{ds}.resid", f("loglog_resid_sd_top5"), dec(f("loglog_resid_sd_top5"), 3), src,
-            f"median({ds}/rows/*/loglog_resid_sd_top5)")
-        put(f"gate.{ds}.relerr", f("rel_err_taylor_top1pct"), pct(f("rel_err_taylor_top1pct"), 0), src,
-            f"median({ds}/rows/*/rel_err_taylor_top1pct)")
-        put(f"gate.{ds}.gapratio", f("cutoff_gap_ratio"), dec(f("cutoff_gap_ratio"), 3), src,
-            f"median({ds}/rows/*/cutoff_gap_ratio)")
-        put(f"gate.{ds}.ratiocut", f("cutoff_ratio_median"), dec(f("cutoff_ratio_median"), 2), src,
-            f"median({ds}/rows/*/cutoff_ratio_median)")
-        put(f"gate.{ds}.cutsd", f("cutoff_logratio_sd"), dec(f("cutoff_logratio_sd"), 3), src,
-            f"median({ds}/rows/*/cutoff_logratio_sd)")
-        rc = [r["cutoff_ratio_median"] for r in rows]
-        put(f"gate.{ds}.ratiocut.min", min(rc), dec(min(rc), 2), src, f"min({ds}/rows/*/cutoff_ratio_median)")
-        put(f"gate.{ds}.ratiocut.max", max(rc), dec(max(rc), 2), src, f"max({ds}/rows/*/cutoff_ratio_median)")
-        lg = float(np.median([np.log(r["cutoff_gap_ratio"]) for r in rows]))
-        put(f"gate.{ds}.loggap", lg, dec(lg, 3), src, f"median({ds}/rows/*/log cutoff_gap_ratio)")
-        lr = lambda g: np.log(g["taylor"] / g["exact"])
-        nb = float(np.median([abs(lr(r["gates"]["rank_k"]) - lr(r["gates"]["rank_k1"])) for r in rows]))
-        put(f"gate.{ds}.nbrdiff", nb, dec(nb, 3), src,
-            f"median({ds}/rows/*/|log(taylor/exact) at gates rank_k minus rank_k1|)")
-        above = [abs(lr(r["gates"]["rank_k"]) - lr(r["gates"]["rank_k1"])) > np.log(r["cutoff_gap_ratio"]) for r in rows]
-        put(f"gate.{ds}.nbrabove", sum(above), str(sum(above)), src,
-            f"count({ds}/rows/* where the difference of log(taylor/exact) between ranks k and k+1 exceeds log gap)")
-        put(f"gate.{ds}.nbrbelow", len(rows) - sum(above), str(len(rows) - sum(above)), src,
-            f"count({ds}/rows/* where it does not)")
-        assert all(a for a, r in zip(above, rows) if r["misses"]), "the text says misses occur only where it exceeds"
-        t1k = min(r["gates"]["rank1"]["taylor"] / r["gates"]["rank_k"]["taylor"] for r in rows)
-        put(f"gate.{ds}.top1taylor", t1k, dec(t1k, 1), src, f"min({ds}/rows/*/gates/rank1/taylor / gates/rank_k/taylor)")
-        p1 = float(np.mean([r["p1_independent"] for r in rows]))
-        put(f"gate.{ds}.p1mean", p1, pct(p1), src, f"mean({ds}/rows/*/p1_independent)")
-        ok = [r["boundary_pairs_ordered"] for r in rows]
-        put(f"gate.{ds}.pairsmin", min(ok), pct(min(ok)), src, f"min({ds}/rows/*/boundary_pairs_ordered)")
-        top = [r["ratio_top1"] for r in rows]
-        put(f"gate.{ds}.ratiotop.min", min(top), dec(min(top), 2), src, f"min({ds}/rows/*/ratio_top1)")
-        put(f"gate.{ds}.ratiotop.max", max(top), dec(max(top), 2), src, f"max({ds}/rows/*/ratio_top1)")
-        misses = [m for r in rows for m in r["misses"]]
-        put(f"gate.{ds}.nmiss", len(misses), str(len(misses)), src, f"count({ds}/rows/*/misses)")
-        put(f"gate.{ds}.nmiss.word", len(misses), WORDS.get(len(misses), "no") if misses else "no", src, "number word for prose")
-        if misses:
-            gap = max(m["gap_to_next"] for m in misses)
-            put(f"gate.{ds}.missgap", gap, dec(gap, 4), src, f"max({ds}/rows/*/misses/*/gap_to_next)")
-            assert all(m["true_rank"] == int(np.ceil(P.TOPK_FRACS[0] * rows[0]["N"])) for m in misses), \
-                "the text says every missed capsule is the one at the cutoff"
-        fd = max(abs(g["slope_at_1_fd"] - g["taylor"]) / abs(g["taylor"]) for r in rows for g in r["gates"].values())
-        put(f"gate.{ds}.gateid", fd, sci(fd), src, f"max over {ds}/rows/*/gates of |slope_at_1_fd - taylor| / |taylor|")
-        put(f"gate.{ds}.uniquemin", min(r["unique_exact_values"] for r in rows),
-            intc(min(r["unique_exact_values"] for r in rows)), src, f"min({ds}/rows/*/unique_exact_values)")
-        for s in P.GATE_NOISE_SIGMAS:
-            v = float(np.mean([r["noise_p1"][str(s)] for r in rows]))
-            put(f"gate.{ds}.noise{str(s).replace('.', 'p')}", v, pct(v), src, f"mean({ds}/rows/*/noise_p1/{s})")
-    assert all(r["boundary_pairs_ordered"] == 1 and not r["misses"] for r in a["mnist"]["rows"]), \
-        "the text says: every pair ordered and no miss on MNIST"
-    for s in P.GATE_NOISE_SIGMAS:
-        put(f"gate.sigma{str(s).replace('.', 'p')}", s, f"{s:g}", "explorer/protocol.py", "GATE_NOISE_SIGMAS")
+        ref = P.REFERENCE_VARIANT[ds]
+        for v in P.SEED_VARIANTS:
+            a = load(f"results/ties/{ds}_{v}_main.json")
+            R = runs[ds, v] = a["records"]
+            assert len(R) == a["provenance"]["n_images"] and a["provenance"]["limit"] is None
+            assert all(r["matches_stored_rank"] and r["deletion_max_diff_stored"] <= P.OUTCOMES_CURVE_TOL for r in R), \
+                "lower index first gives the values of the fidelity run"
+            assert not any(r["tie_double"]["top1"] or r["tie_double"]["top5"] for r in R), \
+                "the text says: no tie at the cutoff with the lengths in double precision"
+            assert not any(t["top1"] for r in R for m, t in r["ties_other"].items() if m != "exact"), \
+                "the text says: the scores of the other methods are not tied at the top-1% cutoff"
+        src, glob = f"results/ties/{ds}_{ref}_main.json", f"results/ties/{ds}_seed*_main.json"
+        for key, f, fmt, path in measures:
+            vals = {v: f(runs[ds, v]) for v in P.SEED_VARIANTS}
+            val[ds, key] = vals
+            put(f"tie.{ds}.{key}", vals[ref], fmt(vals[ref]), src, path)
+            put(f"tie.{ds}.{key}.seedmin", min(vals.values()), fmt(min(vals.values())), glob, f"min over the three runs of {path}")
+            put(f"tie.{ds}.{key}.seedmax", max(vals.values()), fmt(max(vals.values())), glob, f"max over the three runs of {path}")
+    hi = lambda ds, key: max(val[ds, key].values())
+    lo = lambda ds, key: min(val[ds, key].values())
+    small = max(hi(ds, "depends") for ds in ("mnist", "fashionmnist"))
+    put("tie.small.depends.max", small, pct(small), "results/ties/*.json", "max over the MNIST and Fashion-MNIST runs of tie.<dataset>.depends")
+    for ds in ("mnist", "fashionmnist"):
+        for v in P.SEED_VARIANTS:
+            for t in ("top1", "top5"):
+                assert len({round(float(np.mean([r[t]["p"][o] for r in runs[ds, v]])), 6) for o in orders}) == 1, \
+                    "the text says: on MNIST and Fashion-MNIST the reported values do not depend on the order"
+    x = hi("cifar10", "p1.largest")
+    put("tie.cifar10.p1.max", x, p2(x), "results/ties/cifar10_seed*_main.json", "max over the runs of mean(records/*/top1/p/largest)")
+    assert hi("cifar10", "p1.double") == 0, "the text says: P@1% is zero with the lengths in double precision"
+    x = max(hi("cifar10", f"p5.{o}") for o in ("lower_index", "higher_index", "random_expected"))
+    y = min(lo("cifar10", f"p5.{o}") for o in ("lower_index", "higher_index", "random_expected"))
+    put("tie.cifar10.p5.usual.max", x, pct(x), "results/ties/cifar10_seed*_main.json",
+        "max over the runs and over lower index, higher index and the random expectation of the mean P@5%")
+    put("tie.cifar10.p5.usual.min", y, pct(y), "results/ties/cifar10_seed*_main.json",
+        "min over the runs and over lower index, higher index and the random expectation of the mean P@5%")
+    assert hi("cifar10", "p5.double") < 1e-4, "the text says: P@5% is near zero with the lengths in double precision"
+    others = ("higher_index", "norm_before_squash", "double_precision", "random")
+    change, fig, rho, tau, top = [], None, [], [], []
+    for v in P.SEED_VARIANTS:
+        z = np.load(ROOT / "results" / "ties" / f"cifar10_{v}_main_curves.npz")
+        assert len(z["lower_index"]) % P.N_PER_CLASS == 0
+        m = lambda name, rows=slice(None): np.median(z[name][rows], axis=0)
+        change.append(max(float(np.abs(m("lower_index") - m(o)).max()) for o in others))
+        if v == P.REFERENCE_VARIANT["cifar10"]:
+            rows = [i for i in range(len(z["lower_index"])) if i % P.N_PER_CLASS < P.FIG_CURVES_PER_CLASS]
+            fig = max(float(np.abs(m("lower_index", rows) - m(o, rows)).max()) for o in others)
+        R = runs["cifar10", v]
+        q = lambda name, key: float(np.median([r["rank"][name][key] for r in R]))
+        rho.append(abs(q("lower_index", "rho") - q("double_precision", "rho")))
+        tau.append(abs(q("lower_index", "tau") - q("double_precision", "tau")))
+        top.append(max(abs(q("lower_index", "rho_top") - q(o, "rho_top")) for o in ("higher_index", "norm_before_squash", "double_precision")))
+    src = "results/ties/cifar10_seed*_main_curves.npz"
+    up = lambda v: dec(np.ceil(v * 1e3) / 1e3, 3)
+    put("tie.cifar10.del.max", max(change), up(max(change)), src,
+        "max over the runs, the other orders and the removal counts of |median curve - median curve under lower index first|, rounded up")
+    put("tie.cifar10.del.fig", fig, up(fig), f"results/ties/cifar10_{P.REFERENCE_VARIANT['cifar10']}_main_curves.npz",
+        "the same on the first FIG_CURVES_PER_CLASS images of each class, most accurate run, rounded up")
+    src = "results/ties/cifar10_seed*_main.json"
+    put("tie.cifar10.rho.maxchange", max(rho), up(max(rho)), src, "max over the runs of |median rho, single precision - double precision|, rounded up")
+    put("tie.cifar10.tau.maxchange", max(tau), up(max(tau)), src, "max over the runs of |median tau, single precision - double precision|, rounded up")
+    put("tie.cifar10.rhotop.maxchange", max(top), up(max(top)), src,
+        "max over the runs of |median top-set rho under lower index first - under higher index first, the norm before the squash, double precision|, rounded up")
+    exact = max(np.mean([r["ties_other"]["exact"]["top1"] for r in R]) for R in runs.values())
+    put("tie.exact.top1.max", exact, pct(exact), "results/ties/*.json", "max over the nine runs of the share of records with ties_other/exact/top1")
+    exact = max(np.mean([r["ties_other"]["exact"]["top5"] for r in R]) for R in runs.values())
+    put("tie.exact.top5.max", exact, pct(exact), "results/ties/*.json", "max over the nine runs of the share of records with ties_other/exact/top5")
+    put("prot.tieorders", P.TIE_RANDOM_ORDERS, str(P.TIE_RANDOM_ORDERS), "explorer/protocol.py", "TIE_RANDOM_ORDERS")
+
+
+def union_numbers():
+    """Reference values of Spearman's rho on the union of the true and a method's top TOP_SET_FRAC."""
+    from scipy.stats import hypergeom
+    S = load("results/summary.json")
+    src = "results/summary.json"
+    assert P.TOP_SET_FRAC == P.TOPK_FRACS[1], "the text says: q is the P@5% of the image"
+    disjoint = 0.75
+    expected = {}
+    for ds in P.DATASETS:
+        N = NUMBERS[f"arch.{ds}.N"]["value"]
+        k = int(np.ceil(P.TOP_SET_FRAC * N))
+        m = np.arange(k + 1)
+        assert abs(3 * k ** 2 / (4 * k ** 2 - 1) - disjoint) < 5e-4
+        expected[ds] = float(np.sum(hypergeom(N, k, k).pmf(m) * -3 * (k - m) ** 2 / ((2 * k - m) ** 2 - 1)))
+        q = P.TOP_SET_FRAC
+        assert abs(expected[ds] + disjoint * (1 - q) ** 2 / (1 - q / 2) ** 2) < 1e-3
+    assert len({dec(v, 3) for v in expected.values()}) == 1
+    chance = expected[P.DATASETS[0]]
+    put("prot.rhotop.disjoint", disjoint, f"{disjoint:g}", "scripts/make_numbers.py",
+        "limit of 3k^2/(4k^2-1), the expected rho on the union of two disjoint top sets with unrelated order within them, sign dropped")
+    put("prot.rhotop.chance", chance, dec(chance, 3), "scripts/make_numbers.py",
+        "expectation over the hypergeometric overlap m of -3(k-m)^2/((2k-m)^2-1), k = ceil(TOP_SET_FRAC N); the same to three decimals for both N")
+    med = lambda ds, v, m, key, stat: S["runs"][f"{ds}/{v}/main"]["rank"][m][key][stat]
+    runs = [(ds, v) for ds in P.DATASETS for v in P.SEED_VARIANTS]
+    random = [med(ds, v, "random", "rho_top", "median") for ds, v in runs]
+    put("rob.random.rho_top.min", min(random), dec(min(random), 3), src, "min over the nine runs of runs/*/main/rank/random/rho_top/median")
+    put("rob.random.rho_top.max", max(random), dec(max(random), 3), src, "max over the nine runs of runs/*/main/rank/random/rho_top/median")
+    assert all(abs(x - chance) < 0.01 and x > -disjoint for x in random), "the text says: the random ranking lies at the expected value"
+    taylor = min(med(ds, v, "taylor", "p5", "mean") for ds, v in runs)
+    put("rob.taylor.p5.min", taylor, pct(np.floor(taylor * 1e3) / 1e3), src,
+        "min over the nine runs of runs/*/main/rank/taylor/p5/mean, rounded down")
+    assert taylor > 0.99, "the text says: the two sets nearly coincide for the Taylor estimate"
+    from scipy.stats import spearmanr
+    for ds, v in runs:
+        methods = list(S["runs"][f"{ds}/{v}/main"]["rank"])
+        top = [med(ds, v, m, "rho_top", "median") for m in methods]
+        p5 = [med(ds, v, m, "p5", "mean") for m in methods]
+        assert max(p for t, p in zip(top, p5) if t < 0) < min(p for t, p in zip(top, p5) if t > 0), \
+            "the text says: a negative median is what an incomplete overlap produces"
+        assert spearmanr(top, p5)[0] > 0.95, "the letter says: the methods are ordered by rho_top almost as by P@5%"
+        a = med(ds, v, "activation", "rho_top", "median")
+        if ds == "cifar10":
+            double = float(np.median([r["rank"]["double_precision"]["rho_top"]
+                                      for r in load(f"results/ties/{ds}_{v}_main.json")["records"]]))
+            assert max(a, double) < -disjoint - NUMBERS["tie.cifar10.rhotop.maxchange"]["value"], \
+                "the text says: the activation baseline on CIFAR-10 lies below the value for disjoint sets, also in double precision"
+        else:
+            assert a >= -disjoint, "the text says: only on CIFAR-10 does the activation baseline lie below the value for disjoint sets"
+
+
+def precision_numbers():
+    """Numerical precision on the calibration images (run_precision.py), tolerances, seeds and environment."""
+    import inspect
+    from capsule_core import squash
+    runs = [(ds, v) for ds in P.DATASETS for v in P.SEED_VARIANTS]
+    rel = lambda ds, v: f"results/precision/{ds}_{v}.json"
+    D = {r: load(rel(*r)) for r in runs}
+    src = "results/precision/*.json"
+    n_cal = P.ADDITIVITY_CALIBRATION_PER_CLASS * 10
+    put("prot.addcal.n", n_cal, str(n_cal), "explorer/protocol.py", "ADDITIVITY_CALIBRATION_PER_CLASS times the ten classes")
+    put("prec.nimages", n_cal * len(runs), str(n_cal * len(runs)), src, "calibration images over the nine runs")
+    for d in D.values():
+        assert len(d["records"]) == n_cal and d["provenance"]["limit"] is None
+        assert d["matches_stored_calibration"], "the text says: the tolerances are those of the computation as run"
+        assert d["second_process_identical"], "the text says: a second process returned the same arrays"
+        assert all(r["equals_stored_fidelity"] for r in d["records"]), "the text says: the values equal the stored ones"
+        assert all(r["conv1_identical_without_tf32"] for r in d["records"]), "the text says: the first convolution is unchanged"
+        assert not any(r["primary_conv_identical_without_tf32"] for r in d["records"])
+        flags = d["provenance"]["settings"]
+        assert flags["as_run"]["cudnn_allow_tf32"] and not flags["without_tf32"]["cudnn_allow_tf32"]
+        assert not flags["as_run"]["matmul_allow_tf32"] and flags["as_run"]["float32_matmul_precision"] == "highest", \
+            "the text says: matrix products do not use TF32"
+        assert flags["as_run"]["default_dtype"] == "torch.float32" and flags["as_run"]["deterministic_algorithms"]
+
+    def over(setting, key, part="against_reference"):
+        return {r: max(q["settings"][setting][part][key] for q in d["records"]) for r, d in D.items()}
+
+    up = lambda x: sci(float(np.ceil(x / 10 ** np.floor(np.log10(x)) * 10) / 10 * 10 ** np.floor(np.log10(x))))
+    down = lambda x: sci(float(np.floor(x / 10 ** np.floor(np.log10(x)) * 10) / 10 * 10 ** np.floor(np.log10(x))))
+    for setting, short in (("as_run", "run"), ("without_tf32", "notf"), ("cpu", "cpu")):
+        e = over(setting, "exact_max")
+        put(f"prec.exact.{short}.max", max(e.values()), up(max(e.values())), src,
+            f"max over runs and images of records/settings/{setting}/against_reference/exact_max, rounded up")
+        if setting != "cpu":
+            c = over(setting, "primary_conv_relative")
+            put(f"prec.conv.{short}.max", max(c.values()), up(max(c.values())), src,
+                f"max over runs and images of records/settings/{setting}/against_reference/primary_conv_relative, rounded up")
+    e = over("as_run", "exact_max")
+    put("prec.exact.run.min", min(e.values()), down(min(e.values())), src,
+        "min over runs of the largest records/settings/as_run/against_reference/exact_max, rounded down")
+    c = over("as_run", "primary_conv_relative")
+    put("prec.conv.run.min", min(c.values()), down(min(c.values())), src,
+        "min over runs of the largest records/settings/as_run/against_reference/primary_conv_relative, rounded down")
+    assert NUMBERS["prec.exact.notf.max"]["value"] < NUMBERS["prec.exact.run.min"]["value"]
+    assert NUMBERS["prec.exact.cpu.max"]["value"] < NUMBERS["prec.exact.run.min"]["value"]
+    assert NUMBERS["prec.conv.notf.max"]["value"] < NUMBERS["prec.conv.run.min"]["value"]
+
+    for key, short in (("tau", "tau"), ("tau_c", "tauc")):
+        run = [d["calibration"]["as_run"][key] for d in D.values()]
+        put(f"prec.{short}.run.min", min(run), sci(min(run)), src, f"min over runs of calibration/as_run/{key}")
+        put(f"prec.{short}.run.max", max(run), sci(max(run)), src, f"max over runs of calibration/as_run/{key}")
+        for setting, name in (("without_tf32", "notf"), ("cpu", "cpu")):
+            other = [d["calibration"][setting][key] for d in D.values()]
+            if name == "notf":
+                put(f"prec.{short}.notf.max", max(other), up(max(other)), src,
+                    f"max over runs of calibration/{setting}/{key}, rounded up")
+            assert max(other) < min(run), "the text says: without the reduced-precision mode the rule gives smaller tolerances on every run"
+    exceeded = sum(d["calibration"]["as_run"]["delta_abs_err_max"] > d["calibration"]["as_run"]["tau"] for d in D.values())
+    put("prec.tau.exceeded.word", exceeded, WORDS[exceeded], src, "runs with calibration/as_run/delta_abs_err_max above calibration/as_run/tau")
+    assert all(d["calibration"]["as_run"]["curve_rel_err_max"] < d["calibration"]["as_run"]["tau_c"] for d in D.values()), \
+        "the text says: the largest difference of the curve stays below delta_c on every run"
+
+    off = ("without_tf32", "cpu")
+    recs = {setting: [(ds, q["settings"][setting]["against_run"]) for (ds, _), d in D.items() for q in d["records"]]
+            for setting in off}
+    both = [(ds, q) for setting in off for ds, q in recs[setting]]
+    assert all(q["same_prediction"] for _, q in both), "the text says: the predicted class agrees on every calibration image"
+    differ = {sum(not q["same_top_set"] for _, q in recs[setting]) for setting in off}
+    assert len(differ) == 1, "the text says: the same count on the GPU without TF32 and on the CPU"
+    differ = differ.pop()
+    put("prec.off.topdiff.word", differ, WORDS[differ], src, "records with against_run/same_top_set false, all runs; the same without TF32 and on the CPU")
+    worst = max(q["deletion_max"] for _, q in both)
+    put("prec.off.deletion.max", worst, up(worst), src,
+        "max of records/settings/{without_tf32,cpu}/against_run/deletion_max, rounded up")
+    assert worst > NUMBERS["prec.tauc.run.max"]["value"], "the text says: more than the largest delta_c"
+    test = {setting: [d["test_set"]["predictions_differing_from_run"][setting] for d in D.values()] for setting in off}
+    assert test["without_tf32"] == test["cpu"], "the text says: the same count on the GPU without TF32 and on the CPU"
+    test = test["cpu"]
+    put("prec.off.test.max.word", max(test), WORDS[max(test)], src, "max over runs of test_set/predictions_differing_from_run")
+    same = sum(t == 0 for t in test)
+    put("prec.off.test.same.word", same, WORDS[same], src, "runs with test_set/predictions_differing_from_run equal to zero")
+    assert same == len(runs) - 1, "the text says: the remaining run"
+    ntest = {d["test_set"]["n"] for d in D.values()}
+    assert len(ntest) == 1
+    ntest = ntest.pop()
+    put("prec.test.n", ntest, intc(ntest), src, "test_set/n")
+    differing = [r for r, d in D.items() if d["test_set"]["predictions_differing_from_run"]["cpu"]]
+    assert all(ds == "cifar10" for ds, _ in differing) and all(v != P.REFERENCE_VARIANT[ds] for ds, v in differing), \
+        "the text says: a CIFAR-10 run other than the most accurate one"
+
+    change = lambda method, metric, keep=lambda ds: True: [q["rank_change"][method][metric] for ds, q in both if keep(ds)]
+    moved = sum(max(a, b) > 0 for a, b in zip(*[[q["rank_change"]["taylor"]["p1"] for _, q in recs[setting]] for setting in off]))
+    put("prec.off.taylor.p1.images.word", moved, WORDS[moved], src,
+        "calibration images whose rank_change/taylor/p1 is above zero without TF32 or on the CPU")
+    put("prec.off.taylor.rho.max", max(change("taylor", "rho")), up(max(change("taylor", "rho"))), src,
+        "max of against_run/rank_change/taylor/rho over both settings, rounded up")
+    tied = max(change("activation", "rho", lambda ds: ds == "cifar10"))
+    put("prec.off.activation.rho.cifar10.max", tied, dec(np.ceil(tied * 1e3) / 1e3, 3), src,
+        "max of against_run/rank_change/activation/rho over both settings on CIFAR-10, rounded up")
+    other = max(change("activation", "rho", lambda ds: ds != "cifar10"))
+    put("prec.off.activation.rho.other.max", other, up(other), src,
+        "max of against_run/rank_change/activation/rho over both settings on MNIST and Fashion-MNIST, rounded up")
+    assert other < tied
+
+    checks = [load(str(f.relative_to(ROOT)))["checks"] for f in sorted((RES / "outcomes").glob("*.json"))]
+    assert len(checks) == 15 and all(c["curve_tolerance"] == P.OUTCOMES_CURVE_TOL for c in checks), \
+        "the letter says: every file records the tolerance of the protocol"
+    deviation = max(c["max_curve_deviation"] for c in checks)
+    put("out.check.curve.max", deviation, up(deviation), "results/outcomes/*.json", "max of checks/max_curve_deviation, rounded up")
+    tol = P.OUTCOMES_CURVE_TOL
+    assert tol == 10 ** round(np.log10(tol)) and deviation < tol
+    put("prot.outcurvetol", tol, f"10^{{{round(np.log10(tol))}}}", "explorer/protocol.py", "OUTCOMES_CURVE_TOL")
+
+    eps = inspect.signature(squash).parameters["eps"].default
+    assert eps == 10 ** round(np.log10(eps))
+    put("arch.eps", eps, f"10^{{{round(np.log10(eps))}}}", "capsule_core.py", "default eps of squash")
+    put("prot.pilotseed", P.PILOT_SEED, str(P.PILOT_SEED), "explorer/protocol.py", "PILOT_SEED")
+    for ds in P.DATASETS:
+        a_rel = f"results/aggregation/{ds}_{P.REFERENCE_VARIANT[ds]}.json"
+        cal = load(a_rel)["calibration_uniform"]
+        put(f"agg.{ds}.uniform.tau", cal["tau"], sci(cal["tau"]), a_rel, "calibration_uniform/tau")
+        put(f"agg.{ds}.uniform.tauc", cal["tau_c"], sci(cal["tau_c"]), a_rel, "calibration_uniform/tau_c")
+
+    seen, platforms = set(), set()
+    for f in sorted(RES.rglob("*.json")):
+        prov = json.loads(f.read_text()).get("provenance")
+        if prov:
+            seen.add((json.dumps(prov["versions"], sort_keys=True), prov["device"]))
+            platforms.add(prov.get("platform"))
+    assert len(seen) == 1, "the text says: all result files were produced with one set of versions on one device"
+    recorded = sum(1 for f in RES.rglob("*.json") if "platform" in (json.loads(f.read_text()).get("provenance") or {}))
+    platforms.discard(None)
+    assert len(platforms) == 1 and recorded
+    versions = D[runs[0]]["provenance"]["versions"]
+    c = versions["cudnn"]
+    put("env.cudnn", c, f"{c // 1000}.{c % 1000 // 100}.{c % 100}", src, "provenance/versions/cudnn")
+    for k in ("numpy", "scipy"):
+        put(f"env.{k}", versions[k], versions[k], src, f"provenance/versions/{k}")
+    system, kernel = platforms.pop().split("-")[:2]
+    assert system == "Linux"
+    put("env.kernel", kernel, kernel, src, "provenance/platform")
+
+
+def gate_numbers():
+    S = load("results/summary.json")
+    lr = lambda g: np.log(g["taylor"] / g["exact"])
+    nbr = lambda r: abs(lr(r["gates"]["rank_k"]) - lr(r["gates"]["rank_k1"]))
+    med = lambda f: lambda rows: float(np.median([f(r) for r in rows]))
+    mean = lambda f: lambda rows: float(np.mean([f(r) for r in rows]))
+    measures = (
+        ("gapratio", med(lambda r: r["cutoff_gap_ratio"]), lambda v: dec(v, 3), "median(rows/*/cutoff_gap_ratio)"),
+        ("loggap", med(lambda r: np.log(r["cutoff_gap_ratio"])), lambda v: dec(v, 3), "median(rows/*/log cutoff_gap_ratio)"),
+        ("cutsd", med(lambda r: r["cutoff_logratio_sd"]), lambda v: dec(v, 3), "median(rows/*/cutoff_logratio_sd)"),
+        ("nbrdiff", med(nbr), lambda v: dec(v, 3), "median(rows/*/|log(taylor/exact) at gates rank_k minus rank_k1|)"),
+        ("ratiocut", med(lambda r: r["cutoff_ratio_median"]), lambda v: dec(v, 2), "median(rows/*/cutoff_ratio_median)"),
+        ("ratiotop", med(lambda r: r["ratio_top1"]), lambda v: dec(v, 2), "median(rows/*/ratio_top1)"),
+        ("chordcut", med(lambda r: r["gates"]["rank_k"]["chord_dev"]), lambda v: dec(v, 3), "median(rows/*/gates/rank_k/chord_dev)"),
+        ("chordtop", med(lambda r: r["gates"]["rank1"]["chord_dev"]), lambda v: dec(v, 2), "median(rows/*/gates/rank1/chord_dev)"),
+        ("p1mean", mean(lambda r: r["p1_independent"]), pct, "mean(rows/*/p1_independent)"),
+        ("noisecut", mean(lambda r: r["noise_p1_matched"]["cutoff"]), pct, "mean(rows/*/noise_p1_matched/cutoff)"),
+        ("missimg", mean(lambda r: bool(r["misses"])), pct, "share of rows with a miss"),
+        ("r2", med(lambda r: r["loglog_r2_top5"]), lambda v: dec(v, 4), "median(rows/*/loglog_r2_top5)"),
+        ("resid", med(lambda r: r["loglog_resid_sd_top5"]), lambda v: dec(v, 3), "median(rows/*/loglog_resid_sd_top5)"),
+        ("nbrabove", mean(lambda r: nbr(r) > np.log(r["cutoff_gap_ratio"])), pct,
+         "share of rows where the difference of log(taylor/exact) between ranks k and k+1 exceeds log gap"),
+    )
+    counts = (
+        ("nmissimg", lambda rows, k: sum(bool(r["misses"]) for r in rows), "rows with a miss"),
+        ("missbelow", lambda rows, k: sum(bool(r["misses"]) and nbr(r) <= np.log(r["cutoff_gap_ratio"]) for r in rows),
+         "rows with a miss where the difference between ranks k and k+1 does not exceed log gap"),
+        ("nmiss", lambda rows, k: sum(len(r["misses"]) for r in rows), "misses over all rows"),
+        ("missnotk", lambda rows, k: sum(m["true_rank"] != k for r in rows for m in r["misses"]), "misses not at true rank k"),
+    )
+    val = {}
+    for ds in P.DATASETS:
+        ref = P.REFERENCE_VARIANT[ds]
+        runs = {}
+        for v in P.SEED_VARIANTS:
+            a = load(f"results/gates/{ds}_{v}_main.json")
+            rows = a["rows"]
+            assert a["provenance"]["per_class"] == P.N_PER_CLASS and len(rows) == a["provenance"]["n_images"]
+            assert all(r["violation"] is None for r in rows) and a["pred_agreement"] == 1
+            assert not any(m["true_rank"] == 1 for r in rows for m in r["misses"]), "the text says: the largest capsule is never missed"
+            assert abs(np.mean([r["p1_independent"] for r in rows]) - S["runs"][f"{ds}/{v}/main"]["rank"]["taylor"]["p1"]["mean"]) < 1e-3
+            runs[v] = rows
+        src, glob = f"results/gates/{ds}_{ref}_main.json", f"results/gates/{ds}_seed*_main.json"
+        for key, f, fmt, path in measures:
+            vals = {v: f(runs[v]) for v in P.SEED_VARIANTS}
+            val[ds, key] = vals
+            put(f"gate.{ds}.{key}", vals[ref], fmt(vals[ref]), src, path)
+            put(f"gate.{ds}.{key}.seedmin", min(vals.values()), fmt(min(vals.values())), glob, f"min over the three runs of {path}")
+            put(f"gate.{ds}.{key}.seedmax", max(vals.values()), fmt(max(vals.values())), glob, f"max over the three runs of {path}")
+        k = int(np.ceil(P.TOPK_FRACS[0] * runs[ref][0]["N"]))
+        for key, f, path in counts:
+            vals = [f(runs[v], k) for v in P.SEED_VARIANTS]
+            put(f"gate.{ds}.{key}.seedmin", min(vals), str(min(vals)), glob, f"min over the three runs of the number of {path}")
+            put(f"gate.{ds}.{key}.seedmax", max(vals), str(max(vals)), glob, f"max over the three runs of the number of {path}")
+        for key, field in (("ratiocut", "cutoff_ratio_median"), ("ratiotop", "ratio_top1")):
+            for q, short in ((0.05, "q05"), (0.95, "q95")):
+                x = float(np.quantile([r[field] for r in runs[ref]], q))
+                put(f"gate.{ds}.{key}.{short}", x, dec(x, 2), src, f"quantile {q} of rows/*/{field}")
+        fd = max(abs(g["slope_at_1_fd"] - g["taylor"]) / abs(g["taylor"]) for v in runs for r in runs[v] for g in r["gates"].values())
+        put(f"gate.{ds}.gateid", fd, sci(fd), glob, "max over the three runs, rows and gates of |slope_at_1_fd - taylor| / |taylor|")
+        differ = [sum(r["p1_independent"] != r["p1_stored"] for r in runs[v]) for v in P.SEED_VARIANTS]
+        put(f"gate.{ds}.p1differ.max", max(differ), str(max(differ)), glob,
+            "max over the three runs of the number of rows whose p1_independent differs from p1_stored")
+    for ds in P.DATASETS:
+        for v in P.SEED_VARIANTS:
+            assert val[ds, "p1mean"][v] > val[ds, "noisecut"][v], "the text says: fewer misses than random error of the same spread on every run"
+            ratio = val[ds, "cutsd"][v] / val[ds, "loggap"][v]
+            assert 0.5 < ratio < 0.75 if ds == "fashionmnist" else 0.75 < ratio < 1.25, \
+                "the text says: the spread is about as large as the log gap on MNIST and CIFAR-10 and somewhat smaller on Fashion-MNIST"
+            assert val[ds, "nbrdiff"][v] < 0.6 * val[ds, "cutsd"][v], "the text says: adjacent capsules differ less than the spread"
+            assert val[ds, "nbrdiff"][v] < val[ds, "loggap"][v], "the text says: adjacent capsules differ by less than the log gap on every run"
+    lo, hi = lambda ds, key: min(val[ds, key].values()), lambda ds, key: max(val[ds, key].values())
+    assert hi("cifar10", "gapratio") < min(lo("mnist", "gapratio"), lo("fashionmnist", "gapratio")), "the text says: the gap is smallest on CIFAR-10"
+    assert lo("mnist", "chordcut") > hi("fashionmnist", "chordcut") and lo("fashionmnist", "chordcut") > hi("cifar10", "chordcut"), \
+        "the text says: curved at the cutoff on MNIST, less on Fashion-MNIST, nearly straight on CIFAR-10"
+    assert min(lo(ds, "chordtop") for ds in P.DATASETS) > hi("mnist", "chordcut"), "the text says: the largest capsule is curved most"
+    assert max(val["cifar10", "p1mean"][v] - val["cifar10", "noisecut"][v] for v in P.SEED_VARIANTS) < min(
+        val[ds, "p1mean"][v] - val[ds, "noisecut"][v] for ds in ("mnist", "fashionmnist") for v in P.SEED_VARIANTS), \
+        "the text says: least clearly on CIFAR-10"
+    assert lo("cifar10", "missimg") > max(hi("mnist", "missimg"), hi("fashionmnist", "missimg")), "the text says: misses most often on CIFAR-10"
+    share = lambda ds: [val[ds, "nbrdiff"][v] / val[ds, "cutsd"][v] for v in P.SEED_VARIANTS]
+    assert min(share("cifar10")) > max(share("mnist") + share("fashionmnist")), "the text says: smaller than the spread by the smallest margin on CIFAR-10"
+    x = max(hi(ds, "nbrdiff") for ds in P.DATASETS)
+    put("gate.nbrdiff.max", x, dec(x, 3), "results/gates/*.json", "max over datasets and runs of gate.<dataset>.nbrdiff")
     put("prot.gatesteps", P.GATE_STEPS, str(P.GATE_STEPS), "explorer/protocol.py", "GATE_STEPS")
+    put("prot.gatedraws", P.GATE_MATCHED_DRAWS, str(P.GATE_MATCHED_DRAWS), "explorer/protocol.py", "GATE_MATCHED_DRAWS")
+    n = P.FIG_GATES_PER_CLASS * 10
+    put("prot.figgates", n, str(n), "explorer/protocol.py", "FIG_GATES_PER_CLASS*10")
+    before = submitted()
+    for key in SUBMITTED_GATE_KEYS if before else ():
+        put(f"submitted.{key}", before[key]["value"], before[key]["text"], "paper/submitted/generated/numbers.json", key)
+
+
+SUBMITTED_GATE_KEYS = ("prot.gaten", "gate.cifar10.gapratio", "gate.mnist.ratiocut", "gate.mnist.p1mean", "gate.mnist.noise0p1",
+                       "gate.sigma0p1", "gate.fashionmnist.r2")
 
 
 def case_numbers():
@@ -659,6 +1234,302 @@ def case_numbers():
             cls = DATASETS[ds].classes
             put(b + ".label", m["label"], cls[m["label"]], src, f"case_metrics/{name}/label", "class name")
             put(b + ".pred", m["pred"], cls[m["pred"]], src, f"case_metrics/{name}/pred", "class name")
+
+
+def outcomes_numbers():
+    """Classification during group deletion (results/summary_outcomes.json)."""
+    src = "results/summary_outcomes.json"
+    O = load(src)["runs"]
+    readings = (("orig", lambda d: 1 - d["prediction_changed"]["mean"], pct, "1 - prediction_changed/mean"),
+                ("true", lambda d: d["correct"]["mean"], pct, "correct/mean"),
+                ("margin", lambda d: d["margin"]["median"], signed, "margin/median"),
+                ("cos", lambda d: d["cosine"]["median"], signed, "cosine/median"),
+                ("len", lambda d: d["length"]["median"], dec, "length/median"))
+    for ds in P.DATASETS:
+        ref = P.REFERENCE_VARIANT[ds]
+        base = f"runs/{ds}/{ref}/additivity/rankings/exact"
+        A = O[f"{ds}/{ref}/additivity"]["rankings"]["exact"]
+        put(f"out.{ds}.n", O[f"{ds}/{ref}/additivity"]["n_images"], intc(O[f"{ds}/{ref}/additivity"]["n_images"]),
+            src, f"runs/{ds}/{ref}/additivity/n_images")
+        points = (("intact", "intact"), ("b1", "b1"), ("b2", "b2"), ("b5", "b5"), ("b10", "b10"), ("kplus", "kplus"),
+                  ("last", "last"), ("min", "pre_kmin"), ("peak", "peak"))
+        for short, name in points:
+            for key, value, f, path in readings:
+                v = value(A["points"][name])
+                put(f"out.{ds}.{short}.{key}", v, f(v), src, f"{base}/points/{name}/{path}")
+            if "position" in A["points"][name]:
+                v = A["points"][name]["position"]["median"]
+                put(f"out.{ds}.{short}.pos", v, pct(v), src, f"{base}/points/{name}/position/median")
+        for short, name in (("left", "left_original"), ("returned", "returned_among_left"),
+                            ("kplus.left", "left_original_within_kplus"),
+                            ("kplus.returned", "returned_within_kplus_among_left"),
+                            ("peakafter", "peak_after_kplus"), ("runnerup", "takeover_is_intact_runner_up")):
+            v = A["paths"][name]["mean"]
+            put(f"out.{ds}.{short}", v, pct(v), src, f"{base}/paths/{name}/mean")
+
+        seeds = [O[f"{ds}/{v}/main"]["rankings"]["exact"] for v in P.SEED_VARIANTS]
+        where = f"over seeds of runs/{ds}/seed*/main/rankings/exact"
+        for short, name in (("b1", "b1"), ("b5", "b5"), ("b10", "b10"), ("kplus", "kplus"), ("last", "last"),
+                            ("min", "minimum"), ("peak", "peak")):
+            for key, value, f, path in readings:
+                if key in ("orig", "margin", "cos", "len"):
+                    vals = [value(r["points"][name]) for r in seeds]
+                    for end, v in (("min", min(vals)), ("max", max(vals))):
+                        put(f"out.{ds}.runs.{short}.{key}.{end}", v, f(v), src, f"{end} {where}/points/{name}/{path}")
+        for short, name in (("left", "left_original"), ("kplus.returned", "returned_within_kplus_among_left")):
+            vals = [r["paths"][name]["mean"] for r in seeds]
+            for end, v in (("min", min(vals)), ("max", max(vals))):
+                put(f"out.{ds}.runs.{short}.{end}", v, pct(v), src, f"{end} {where}/paths/{name}/mean")
+
+        low = A["points"]["pre_kmin"]["length"]
+        put(f"out.{ds}.min.len.low", low["min"], dec(low["min"], 4), src, f"{base}/points/pre_kmin/length/min")
+        put(f"out.{ds}.min.len.p01", low["p01"], dec(low["p01"], 4), src, f"{base}/points/pre_kmin/length/p01")
+        for short, name in (("kplus", "kplus"), ("peak", "peak"), ("last", "last")):
+            c = A["points"][name]["cosine_negative"]
+            put(f"out.{ds}.{short}.cosneg", c["mean"], pct(c["mean"]), src, f"{base}/points/{name}/cosine_negative/mean")
+            runs = [r["points"][name]["cosine_negative"] for r in seeds]
+            v = min(x["mean"] for x in runs)
+            put(f"out.{ds}.runs.{short}.cosneg.min", v, pct(v), src, f"min {where}/points/{name}/cosine_negative/mean")
+            assert short == "kplus" or all(x["count"] == x["n"] for x in [c, *runs]), \
+                "the text says: with routing run again every image has a negative cosine at the peak and at the last point"
+
+        base = f"runs/{ds}/{ref}/misclassified/rankings/exact"
+        Mis = O[f"{ds}/{ref}/misclassified"]["rankings"]["exact"]
+        put(f"out.{ds}.mis.n", O[f"{ds}/{ref}/misclassified"]["n_images"], str(O[f"{ds}/{ref}/misclassified"]["n_images"]),
+            src, f"runs/{ds}/{ref}/misclassified/n_images")
+        for short, name in (("b1", "b1"), ("b5", "b5"), ("b10", "b10"), ("kplus", "kplus"), ("last", "last"),
+                            ("min", "minimum"), ("peak", "peak")):
+            for key, value, f, path in readings:
+                if key in ("orig", "true"):
+                    v = value(Mis["points"][name])
+                    put(f"out.{ds}.mis.{short}.{key}", v, f(v), src, f"{base}/points/{name}/{path}")
+        v = Mis["paths"]["takeover_is_true_label"]["mean"]
+        put(f"out.{ds}.mis.takeover", v, pct(v), src, f"{base}/paths/takeover_is_true_label/mean")
+
+        base = f"runs/{ds}/{ref}/additivity/rankings/taylor"
+        T = O[f"{ds}/{ref}/additivity"]["rankings"]["taylor"]
+        for short, name in (("b1", "b1"), ("b5", "b5"), ("b10", "b10"), ("last", "last"), ("min", "minimum"), ("peak", "peak")):
+            v = 1 - T["points"][name]["prediction_changed"]["mean"]
+            put(f"out.{ds}.taylor.{short}.orig", v, pct(v), src, f"{base}/points/{name}/1 - prediction_changed/mean")
+
+
+def direction_numbers(S):
+    """Length and direction of the class capsule where the cosine is read; short capsules
+    (results/summary*.json, results/cosine/*.json)."""
+    import inspect
+    sys.path.insert(0, str(ROOT / "experiments"))
+    import run_additivity as RA
+    import run_outcomes as RO
+    src = "results/summary.json"
+    O = load("results/summary_outcomes.json")["runs"]
+    G = load("results/summary_aggregation.json")["datasets"]
+    up = lambda x: sci(float(np.ceil(x / 10 ** np.floor(np.log10(x)) * 10) / 10 * 10 ** np.floor(np.log10(x))))
+    down = lambda x: sci(float(np.floor(x / 10 ** np.floor(np.log10(x)) * 10) / 10 * 10 ** np.floor(np.log10(x))))
+
+    bound = lambda fn: [float(x) for x in re.findall(r"clamp_min\(([0-9.e-]+)\)", inspect.getsource(fn))]
+    routed, fixed = bound(RO.lengths_and_cosine) + bound(RA.analyse), bound(AT.frozen_deletion)
+    assert len(routed) == 2 and len(set(routed)) == 1 and len(fixed) == 1
+    for key, v, fn in (("routed", routed[0], "run_outcomes.lengths_and_cosine, run_additivity.analyse"),
+                       ("fixed", fixed[0], "explorer.attribution.frozen_deletion")):
+        assert v == 10 ** round(np.log10(v))
+        put(f"prot.cosclamp.{key}", v, f"10^{{{round(np.log10(v))}}}", "experiments, explorer", f"lower bound of the denominator in {fn}")
+
+    lengths = [r["rankings"][rk]["points"][name]["length"]["min"] for r in O.values() for rk in r["rankings"]
+               for name in r["rankings"][rk]["points"] if name != "intact"]
+    put("out.len.low.all", min(lengths), down(min(lengths)), "results/summary_outcomes.json",
+        "smallest length of the followed capsule at any summarised point of any run, set and ranking, rounded down")
+    assert min(lengths) ** 2 > 1e6 * routed[0], "the text says: the bound never acts on a partial deletion"
+
+    every, every_share = {}, {}
+    for ds in P.DATASETS:
+        ref = P.REFERENCE_VARIANT[ds]
+        runs = {v: S["additivity"][ds] if v == ref else S["additivity_runs"][f"{ds}/{v}"] for v in P.SEED_VARIANTS}
+        every.update({(ds, v): a for v, a in runs.items()})
+        base = f"additivity/{ds}"
+        L = {v: a["length_at_pre_kmin"] for v, a in runs.items()}
+        put(f"add.{ds}.kmin.len", L[ref]["median"], dec(L[ref]["median"]), src, f"{base}/length_at_pre_kmin/median")
+        for end, f in (("seedmin", min), ("seedmax", max)):
+            v = f(x["median"] for x in L.values())
+            put(f"add.{ds}.kmin.len.{end}", v, dec(v), src, f"{end[4:]} over seeds of length_at_pre_kmin/median")
+        v = min(x["min"] for x in L.values())
+        put(f"add.{ds}.kmin.len.low.seedmin", v, dec(v, 4), src, "min over seeds of length_at_pre_kmin/min")
+        assert abs(L[ref]["median"] - NUMBERS[f"out.{ds}.min.len"]["value"]) < 1e-6, "additivity and classification summaries agree"
+        assert NUMBERS[f"out.{ds}.min.len"]["value"] < min(NUMBERS[f"out.{ds}.{k}.len"]["value"]
+                                                             for k in ("intact", "b1", "b2", "b5", "b10", "kplus", "last", "peak")), \
+            "the text says: the capsule is shortest at the minimum"
+
+        F = {v: a["frozen_direction"] for v, a in runs.items()}
+        for point in ("peak", "last"):
+            put(f"add.{ds}.{point}.cosfrozen", F[ref]["cos"][point]["median"], dec(F[ref]["cos"][point]["median"], 2),
+                src, f"{base}/frozen_direction/cos/{point}/median")
+            for end, f in (("seedmin", min), ("seedmax", max)):
+                v = f(x["cos"][point]["median"] for x in F.values())
+                put(f"add.{ds}.{point}.cosfrozen.{end}", v, dec(v, 2), src,
+                    f"{end[4:]} over seeds of frozen_direction/cos/{point}/median")
+            assert all(x["negative"][point]["count"] == x["negative"][point]["n"] == a["n_images"]
+                       for x, a in zip(F.values(), runs.values())), \
+                "the text says: with fixed couplings every image has a negative cosine at the peak and at the last point"
+        share = {v: x["negative"]["kplus"]["mean"] for v, x in F.items()}
+        lowest = min(share, key=share.get)
+        put(f"add.{ds}.kplus.cosfrozen.neg", share[ref], pct(share[ref]), src, f"{base}/frozen_direction/negative/kplus/mean")
+        put(f"add.{ds}.kplus.cosfrozen.neg.seedmin", share[lowest], pct(share[lowest]), src,
+            "min over seeds of frozen_direction/negative/kplus/mean")
+        assert min(share.values()) > 0.5, "the text says: negative at k+ on most images of every run"
+        assert all(x["negative"]["kplus"]["n"] == a["n_images"] for x, a in zip(F.values(), runs.values())), \
+            "the text says: the cosine of the vector sum is defined at every point read"
+        every_share.update({(ds, v): s for v, s in share.items()})
+        if ds != "mnist":
+            assert lowest == max(runs, key=lambda v: runs[v]["calibration"]["tau"]) \
+                == min(runs, key=lambda v: runs[v]["by_tau"]["1.0"]["kplus_frac"]["median"]), \
+                "the text says: the lowest share at k+ is on the run with the largest delta, where k+ comes earliest"
+        else:
+            assert all(x["negative"]["kplus"]["count"] == x["negative"]["kplus"]["n"] for x in F.values()), \
+                "the text says: on MNIST every image has a negative cosine at k+ under fixed couplings"
+
+        N = G[ds]["variants"]["sum"]["norm"]
+        for key, name in (("intact", "intact"), ("min", "min"), ("atk", "at_kplus")):
+            put(f"agg.{ds}.sum.norm.{key}", N[name]["median"], dec(N[name]["median"], 2), "results/summary_aggregation.json",
+                f"datasets/{ds}/variants/sum/norm/{name}/median")
+        assert N["smallest"] ** 2 > 1e6 * fixed[0]
+    v = max(get(a, "points/kplus/cos_frozen/median") for a in every.values())
+    put("add.kplus.cosfrozen.max.all", v, dec(v, 2), src, "max over the nine runs of points/kplus/cos_frozen/median")
+    assert v < -0.8, "the text says: almost opposite on every run"
+    slope = {ds: (NUMBERS[f"mag.{ds}.taylor.slope.seedmin"]["value"], NUMBERS[f"mag.{ds}.taylor.slope.seedmax"]["value"]) for ds in P.DATASETS}
+    assert slope["cifar10"][0] == min(x[0] for x in slope.values()) and slope["mnist"][1] == max(x[1] for x in slope.values()) \
+        and slope["cifar10"][0] < 1 < slope["mnist"][1], "the abstract says: median slopes over all runs span the CIFAR-10 minimum to the MNIST maximum, on both sides of one"
+    far = {ds: (NUMBERS[f"mag.{ds}.far.seedmin"]["value"], NUMBERS[f"mag.{ds}.far.seedmax"]["value"]) for ds in P.DATASETS}
+    assert far["cifar10"][0] == min(x[0] for x in far.values()) and far["mnist"][1] == max(x[1] for x in far.values()) \
+        and far["cifar10"][1] < far["fashionmnist"][0] <= far["fashionmnist"][1] < far["mnist"][0], \
+        "the text says: the share is smallest on CIFAR-10 and largest on MNIST, on every run"
+    v = min(a["length_at_pre_kmin"]["min"] for a in every.values())
+    put("add.kmin.len.low.all", v, down(v), src, "smallest length_at_pre_kmin/min over the nine runs, rounded down")
+    assert v <= min(lengths), "the text says: the shortest capsule at any point read on any run"
+    v = sorted(every_share.values())[2]
+    put("add.kplus.cosfrozen.neg.others.min", v, pct(v), src,
+        "lowest frozen_direction/negative/kplus/mean over the runs other than the two with the lowest share")
+    assert sorted(every_share, key=every_share.get)[:2] == [
+        min(((ds, v) for v in P.SEED_VARIANTS), key=every_share.get) for ds in ("fashionmnist", "cifar10")], \
+        "the text says: the two lowest shares are one Fashion-MNIST run and one CIFAR-10 run"
+    assert NUMBERS["add.cifar10.peak.cosfrozen.seedmax"]["value"] == max(
+        NUMBERS[f"add.{ds}.peak.cosfrozen.seedmax"]["value"] for ds in P.DATASETS), \
+        "the text says: the median cosine at the peak is at most the CIFAR-10 value on every run"
+    v = min(G[ds]["variants"]["sum"]["norm"]["smallest"] for ds in P.DATASETS)
+    put("agg.sum.norm.low.all", v, down(v), "results/summary_aggregation.json",
+        "smallest norm of the vector sum at its grid minimum or at k+, most accurate runs, rounded down")
+
+    src = "results/cosine/*.json"
+    C = {(ds, v): load(f"results/cosine/{ds}_{v}.json") for ds in P.DATASETS for v in P.SEED_VARIANTS}
+    put("prot.cos.nshort", P.COSINE_SHORTEST, str(P.COSINE_SHORTEST), "explorer/protocol.py", "COSINE_SHORTEST")
+    put("prot.cos.nspread", P.COSINE_SPREAD, str(P.COSINE_SPREAD), "explorer/protocol.py", "COSINE_SPREAD")
+    n = sum(len(c["records"]) for c in C.values())
+    put("cosprec.nimages", n, intc(n), src, "records over the nine runs")
+    for c in C.values():
+        groups = [r["group"] for r in c["records"]]
+        assert c["provenance"]["limit"] is None and groups.count("shortest") == P.COSINE_SHORTEST \
+            and groups.count("spread") == P.COSINE_SPREAD
+        assert c["checks"]["reproduced"], "the text says: the stored values were reproduced on every image"
+        assert all(r["minimum_again"]["same_position"] for r in c["records"]), \
+            "the text says: the minimum is at the same position with the routing in double precision"
+
+    def diff(c, setting, point, group=None, key="cosine", part=None):
+        at = lambda r, s: r["settings"][s][point] if part is None else r["settings"][s][part][point]
+        return np.array([abs(at(r, setting)[key] - at(r, "reference")[key]) for r in c["records"]
+                         if group is None or r["group"] == group])
+
+    worst = {r: diff(c, "as_run", "minimum").max() for r, c in C.items()}
+    put("cosprec.min.cos.max", max(worst.values()), up(max(worst.values())), src,
+        "max over runs and images of |cosine as run - reference| at the minimum, rounded up")
+    put("cosprec.min.cos.max.seedmin", min(worst.values()), down(min(worst.values())), src,
+        "min over runs of that maximum, rounded down")
+    for group in ("shortest", "spread"):
+        med = [float(np.median(diff(c, "as_run", "minimum", group))) for c in C.values()]
+        put(f"cosprec.min.cos.{group}.median.min", min(med), down(min(med)), src, f"min over runs of the median over the {group} images, rounded down")
+        put(f"cosprec.min.cos.{group}.median.max", max(med), up(max(med)), src, f"max over runs of the median over the {group} images, rounded up")
+    assert all(np.median(diff(c, "as_run", "minimum", "shortest")) > np.median(diff(c, "as_run", "minimum", "spread")) for c in C.values()), \
+        "the text says: the difference is larger for the shorter capsules on every run"
+    at_k = {r: diff(c, "as_run", "kplus").max() for r, c in C.items()}
+    put("cosprec.kplus.cos.max", max(at_k.values()), up(max(at_k.values())), src,
+        "max over runs and images of |cosine as run - reference| at k+, rounded up")
+    assert all(at_k[r] < worst[r] for r in C), "the text says: smaller at k+ than at the minimum on every run"
+    at_end = {r: [x["k_min"] == x["k_plus"] for x in c["records"]] for r, c in C.items()}
+    n_end = sum(map(sum, at_end.values()))
+    put("cosprec.kplus.same.count", n_end, str(n_end), src, "records with k_min equal to k_plus, nine runs")
+    n_runs = sum(any(f) for f in at_end.values())
+    put("cosprec.kplus.same.runs.word", n_runs, WORDS[n_runs], src, "runs with such a record")
+    rest = max(diff(c, "as_run", "kplus")[~np.array(at_end[r])].max() for r, c in C.items())
+    put("cosprec.kplus.cos.others.max", rest, up(rest), src,
+        "max |cosine as run - reference| at k+ over the records with k_min different from k_plus, rounded up")
+    top = max(C, key=at_k.get)
+    assert at_end[top][int(np.argmax(diff(C[top], "as_run", "kplus")))], \
+        "the text says: the largest difference at k+ is on an image whose minimum is at k+"
+    assert all(any(at_end[r]) for r in sorted(every_share, key=every_share.get)[:2]), \
+        "the text says: on the runs with the lowest share the minimum is reached at k+ on part of the images"
+    v = max(diff(c, "without_tf32", "minimum").max() for c in C.values())
+    put("cosprec.min.cos.notf.max", v, up(v), src, "the same without TF32, rounded up")
+    assert v < 0.05 * min(worst.values()), "the text says: TF32 is the source of nearly all of the difference"
+    v = max(max(abs(r["settings"]["routing_double"]["minimum"]["cosine"] - r["settings"]["as_run"]["minimum"]["cosine"])
+                for r in c["records"]) for c in C.values())
+    put("cosprec.min.cos.routing.max", v, up(v), src,
+        "max |cosine with the routing in double precision - cosine as run| at the minimum, same capsules, rounded up")
+    v = max(max(r["settings"]["as_run"]["minimum"]["vector_error"] for r in c["records"]) for c in C.values())
+    put("cosprec.min.vec.max", v, up(v), src, "max of settings/as_run/minimum/vector_error, rounded up")
+    for point, key in (("grid_minimum", "min"), ("kplus", "kplus")):
+        v = max(diff(c, "as_run", point, part="fixed").max() for c in C.values())
+        put(f"cosprec.fixed.{key}.cos.max", v, up(v), src,
+            f"max |cosine of the vector sum, votes as run - votes of the reference| at {point}, rounded up")
+    v = min(min(r["settings"]["as_run"]["minimum"]["length"] for r in c["records"]) for c in C.values())
+    put("cosprec.min.len.low", v, down(v), src, "smallest settings/as_run/minimum/length, rounded down")
+    assert abs(v - NUMBERS["add.kmin.len.low.all"]["value"]) < 1e-6, "the sample contains the shortest capsule of the nine runs"
+
+
+def aggregation_numbers():
+    """Group deletion from vector aggregation to routing (results/summary_aggregation.json)."""
+    src = "results/summary_aggregation.json"
+    G = load(src)["datasets"]
+    sens = {"0.1": "tau01", "1.0": "tau1", "10.0": "tau10"}
+    short = {"projection": "proj", "sum": "sum", "fixed": "fixed", "routed": "routed", "uniform": "uniform",
+             "one_update": "one"}
+    for ds in P.DATASETS:
+        D, b, base = G[ds], f"agg.{ds}", f"datasets/{ds}"
+
+        def emit(key, path, f, stat="median"):
+            v = get(D, f"{path}/{stat}")
+            put(f"{b}.{key}", v, f(v), src, f"{base}/{path}/{stat}")
+
+        put(f"{b}.n", D["n_images"], intc(D["n_images"]), src, f"{base}/n_images")
+        emit("kplusfrac", "kplus_frac", pct)
+        for name, k in short.items():
+            V = f"variants/{name}"
+            emit(f"{k}.min", f"{V}/min", lambda v: signed(v) if name == "projection" else dec(v))
+            emit(f"{k}.rebound", f"{V}/rebound", lambda v: dec(v, 2))
+            emit(f"{k}.atk", f"{V}/at_kplus", lambda v: signed(v, 2) if name == "projection" else dec(v, 2))
+            emit(f"{k}.risek", f"{V}/rise_to_kplus", lambda v: dec(v, 2))
+            emit(f"{k}.risek.above", f"{V}/rise_to_kplus_above_tol", pct, "mean")
+            emit(f"{k}.rebound.above", f"{V}/rebound_above_tol", pct, "mean")
+            if name != "projection":
+                emit(f"{k}.cos", f"{V}/cos_at_kplus", signed)
+            if "length" in D["variants"][name]:
+                emit(f"{k}.intact", f"{V}/intact_length", lambda v: dec(v, 2))
+                emit(f"{k}.len.min", f"{V}/length/min", dec)
+                emit(f"{k}.len.rebound", f"{V}/length/rebound", lambda v: dec(v, 2))
+                emit(f"{k}.len.atk", f"{V}/length/at_kplus", lambda v: dec(v, 2))
+            if name in ("fixed", "uniform", "one_update"):
+                emit(f"{k}.share", f"{V}/length/rebound_over_routed", pct)
+                emit(f"{k}.share.q25", f"{V}/length/rebound_over_routed", pct, "q25")
+                emit(f"{k}.share.q75", f"{V}/length/rebound_over_routed", pct, "q75")
+                emit(f"{k}.share.above", f"{V}/length/rebound_over_routed/share_above_one", pct, "mean")
+                emit(f"{k}.mindiff", f"{V}/length/min_minus_routed", signed)
+            if name in ("uniform", "one_update"):
+                emit(f"{k}.same", f"{V}/same_prediction", pct, "mean")
+        emit("proj.sign", "variants/projection/changes_sign", pct, "mean")
+        emit("proj.negk", "variants/projection/negative_at_kplus", pct, "mean")
+        for name in ("fixed", "uniform"):
+            O = f"own_order/{name}"
+            emit(f"{name}.own.abovebudget", f"{O}/rebound_above_budget", pct, "mean")
+            for f, tag in sens.items():
+                emit(f"{name}.own.{tag}.kplusfrac", f"{O}/by_tau/{f}/kplus_frac", pct)
+                emit(f"{name}.own.{tag}.rise", f"{O}/by_tau/{f}/rise", lambda v: dec(v, 2))
+                emit(f"{name}.own.{tag}.above", f"{O}/by_tau/{f}/rise_above_tol", pct, "mean")
 
 
 def figure_numbers():
@@ -679,17 +1550,185 @@ def figure_numbers():
         all(v == 0 for ds, v in drop["taylor"].items() if ds != "cifar10"), "caption says: only on CIFAR-10"
 
 
-TEXT_KEYS = {"cost.gpu", "prot.trainseeds"}
+TEXT_KEYS = {"cost.gpu", "prot.trainseeds"} | {f"prot.seedlabel.{v}" for v in P.SEED_VARIANTS}
 WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+
+
+def run_routing_numbers(S):
+    """Routing over the iterations on the main set of every run (results/summary.json), and the
+    intervals of the misclassified sets without strata (results/fidelity/*.json)."""
+    from collections import Counter
+    import summarize as SM
+    src = "results/summary.json"
+    runs = [S["runs"][f"{ds}/{v}/main"]["routing"] for ds in P.DATASETS for v in P.SEED_VARIANTS]
+    ent = min(r["entropy_iter"]["mean"][-1] for r in runs)
+    put("route.ent.last.min.all", ent, dec(np.floor(ent * 1000) / 1000, 3), src,
+        "min over the nine runs of runs/<dataset>/<run>/main/routing/entropy_iter/mean/-1, rounded down")
+    cons = max(abs(r["consensus_iter_last_change"]["mean"]) for r in runs)
+    put("route.cons.last.max.all", cons, dec(np.ceil(cons * 100) / 100, 2), src,
+        "max over the nine runs of |runs/<dataset>/<run>/main/routing/consensus_iter_last_change/mean|, rounded up")
+    smallest = []
+    for ds in P.DATASETS:
+        ref = P.REFERENCE_VARIANT[ds]
+        recs = {s: json.loads((RES / "fidelity" / f"{ds}_{ref}_{s}.json").read_text())["records"]
+                for s in ("main", "misclassified")}
+        smallest.append(min(Counter(r["label"] for r in recs["misclassified"]).values()))
+        for read, stat in ((lambda r: r["deletion"]["exact"]["rebound"], np.median),
+                           (lambda r: r["entropy_top1_iter"][-1], np.mean)):
+            iv = {s: SM.ci([read(r) for r in rs], [0] * len(rs), stat=stat)[1] for s, rs in recs.items()}
+            assert iv["misclassified"][0] > iv["main"][1], \
+                "the text says: without strata the intervals of the main and misclassified sets do not overlap"
+    put("mis.minclass.word", min(smallest), WORDS[min(smallest)], "results/fidelity/*_misclassified.json",
+        "fewest images of one class in the misclassified set of a most accurate run")
 
 
 def text_checks():
     """Statements in the text that the generated values must keep true."""
+    for ds in P.DATASETS:
+        assert NUMBERS[f"del.{ds}.mis.exact.rebound.lo"]["value"] > NUMBERS[f"del.{ds}.exact.rebound.hi"]["value"], \
+            "the text says: the rebound intervals of the main and misclassified sets do not overlap"
+        assert NUMBERS[f"mis.route.{ds}.enttop.final.lo"]["value"] > NUMBERS[f"route.{ds}.enttop.final.hi"]["value"], \
+            "the text says: the entropy intervals of the main and misclassified sets do not overlap"
     N = NUMBERS
+    for ds in P.DATASETS:
+        figdata = np.load(ROOT / "results" / "cache" / f"figdata_{ds}.npz")
+        n = int(figdata["N"])
+        k = figdata["ks"] * n
+        part = (k >= 1) & (k < n - 0.5)
+        for mk, m in (("gC", "g_C"), ("gA", "g_A")):
+            assert abs(N[f"del.{ds}.{mk}.argmin"]["value"] - N[f"arch.{ds}.lastbudget"]["value"]) < 0.5 / n, \
+                "the text says: the sensitivity rankings reach their minimum at the largest evaluated count below N"
+            assert N[f"del.{ds}.{mk}.rebound"]["value"] == 0, "the text says: the sensitivity rankings show no rebound"
+            med = np.median(figdata[f"curve_{m}"][:, part], 0)
+            rise = max(med[j] - med[:j + 1].min() for j in range(len(med)))
+            assert np.argmin(med) == len(med) - 1, "the text says: the median curves fall to their lowest value at the last count"
+            rising = (ds, m) in (("mnist", "g_A"), ("cifar10", "g_C"))
+            assert rise > 0.05 if rising else rise < 0.02, \
+                "the text says: the median curves of g_A on MNIST and g_C on CIFAR-10 rise at intermediate counts"
+    assert N["add.kmin.len.low.all"]["value"] <= N["out.len.low.all"]["value"], \
+        "the text says: the shortest followed capsule at any point read on any run is at the minimum before k+"
+    low = {ds: N[f"add.{ds}.tau10.rise.above.seedmin"]["value"] for ds in P.DATASETS}
+    assert low["fashionmnist"] == min(low.values()) and N["add.fashionmnist.rise.above.seedmin"]["value"] == min(
+        N[f"add.{ds}.rise.above.seedmin"]["value"] for ds in P.DATASETS), \
+        "the text says: the share with a rise, lowered by a larger tolerance, is lowest on Fashion-MNIST"
     for ds in ("mnist", "cifar10"):
         assert N[f"add.{ds}.rise.count"]["value"] == N[f"add.{ds}.n"]["value"], f"the text says: a rise on all {ds} images"
-    assert N["gate.mnist.nbrbelow"]["value"] == N["prot.gaten"]["value"], "the text says: below the gap on all MNIST gate images"
+    cos = {ds: (N[f"add.{ds}.kplus.cosfrozen.seedmin"]["value"], N[f"add.{ds}.kplus.cosfrozen.seedmax"]["value"])
+           for ds in P.DATASETS}
+    assert cos["mnist"][0] == min(c[0] for c in cos.values()) and cos["cifar10"][1] == max(c[1] for c in cos.values()), \
+        "the text gives the cosine at k+ over all runs from the MNIST minimum to the CIFAR-10 maximum"
+    assert N["add.fashionmnist.kmin.cosroute.seedmax"]["value"] == \
+        max(N[f"add.{ds}.kmin.cosroute.seedmax"]["value"] for ds in P.DATASETS), "the text says: at most, on any run"
+    for ds in ("mnist", "cifar10"):
+        for k in ("rise", "grid.route.rebound"):
+            assert N[f"add.{ds}.{k}"]["value"] == N[f"add.{ds}.{k}.seedmax"]["value"], \
+                "the text says: the most accurate run has the largest rise and rebound on MNIST and CIFAR-10"
+    low = "add.fashionmnist.seed456"
+    assert N[f"{low}.rise.above"]["value"] == N["add.fashionmnist.rise.above.seedmin"]["value"] and \
+        N[f"{low}.tau"]["value"] == max(N[f"add.fashionmnist.{v}.tau"]["value"] for v in P.SEED_VARIANTS), \
+        "the text says: the lowest share belongs to the run with the largest tolerance"
+    assert N["add.mnist.abovebudget.seedmin"]["value"] > 0.95 and N["add.fashionmnist.abovebudget.seedmin"]["value"] > 0.5 \
+        and N["add.cifar10.hasfloor.seedmin"]["value"] > 0.5, "the text says: the two further checks hold on every run"
+    for ds in P.DATASETS:
+        assert N[f"add.{ds}.kmin.flip.seedmin"]["value"] > 0.5, "the text says: another class on most images"
+        assert all(N[f"add.{ds}.{v}.grid.frozen.rebound"]["value"] > 0.5 * N[f"add.{ds}.{v}.grid.route.rebound"]["value"]
+                   for v in P.SEED_VARIANTS), "the text says: most of the rebound remains on every run"
     assert N["conf.nreject"]["value"] == N["prot.ntests"]["value"], "the text says: all tests reject"
+    val = lambda k: N[k]["value"]
+    instant, flow, attention = P.RESPONSE_LIMITS_MS
+    for ds in P.DATASETS:
+        for dev in ("cuda", "cpu"):
+            a = lambda k: val(f"cost.{ds}.{dev}.app.{k}")
+            assert val(f"cost.{ds}.{dev}.grad") < instant and a("gradient") < instant, \
+                "the text says: gradient attribution under the first limit on both devices, in both measurements"
+            assert a("plain") > flow and a("first") > flow, "the text says: the server part of a new image exceeds the second limit"
+            assert 0.9 * flow < a("rerun") < 2 * flow and a("rerun") > 5 * instant, \
+                "the text says: a rerun takes about one second or more, above the first limit"
+            largest = max(("trace", "attributions", "curves", "page", "other"), key=a)
+            assert largest == ("other" if dev == "cuda" else "attributions") and (dev == "cuda" or a("exact") > 0.9 * a("attributions")), \
+                "the text says: the remainder is the largest part on the GPU, exact ablation on the CPU"
+        assert N[f"cost.{ds}.cuda.app.mb"]["text"] == N[f"cost.{ds}.cpu.app.mb"]["text"], "the table gives one page size per dataset"
+        assert N[f"cost.{ds}.cuda.app.rerun.s"]["text"] == N[f"cost.{ds}.cpu.app.rerun.s"]["text"], \
+            "the text says: the rerun takes the same time on either device"
+        assert val(f"cost.{ds}.cpu.app.plain") > attention if ds == "cifar10" else val(f"cost.{ds}.cpu.app.plain") < attention, \
+            "the text says: only CIFAR-10 on the CPU exceeds the third limit"
+        assert val(f"cost.{ds}.cuda.app.plain") < attention / 2, "the text says: a few seconds on the GPU"
+    shares = {f"{ds}.{dev}": val(f"cost.{ds}.{dev}.app.gradshare") for ds in P.DATASETS for dev in ("cuda", "cpu")}
+    assert max(shares, key=shares.get) == "fashionmnist.cuda", "the text gives the largest share of the gradient attributions"
+    for dev in ("cuda", "cpu"):
+        firsts = [val(f"cost.{ds}.{dev}.app.first") for ds in P.DATASETS]
+        assert firsts[0] <= firsts[1] + 50 and max(firsts) == firsts[2], "the text gives the first load as MNIST to CIFAR-10"
+        assert N[f"cost.mnist.{dev}.app.other.s"]["text"] == N[f"cost.fashionmnist.{dev}.app.other.s"]["text"], \
+            "the text gives one remainder for MNIST and Fashion-MNIST"
+    assert N["cost.mnist.cuda.app.mb"]["text"] == N["cost.fashionmnist.cuda.app.mb"]["text"], "the text gives one page size for both"
+    assert all(val(f"cost.{ds}.{dev}.grad") <= val("cost.cifar10.cpu.grad") for ds in P.DATASETS for dev in ("cuda", "cpu")), \
+        "the letter says: at most the CIFAR-10 CPU time, on either device"
+    assert N["cost.mnist.cuda.ratio"]["text"] == N["cost.fashionmnist.cuda.ratio"]["text"], "the text gives one GPU ratio for both"
+    assert all(abs(val(f"cost.{ds}.cuda.app.other") / val(f"cost.{ds}.cuda.app.rerun") - 1) < 0.1 for ds in P.DATASETS), \
+        "the text says: the remainder is as long as a rerun"
+    assert all(len(json.loads((ROOT / "results" / "cost.json").read_text())["results"][ds][dev]["app"]["images"]) == P.COST_IMAGES
+               for ds in P.DATASETS for dev in ("cuda", "cpu")), "the text gives the number of images from the protocol"
+    assert val("cost.app.maxdiff") < 0.03, "the caption says: the two totals differ by a few per cent at most"
+    assert N["cost.mnist.cuda.app.rerun.s"]["text"] == N["cost.fashionmnist.cuda.app.rerun.s"]["text"] != N["cost.cifar10.cuda.app.rerun.s"]["text"], \
+        "the text gives one rerun time for MNIST and Fashion-MNIST and another for CIFAR-10"
+    assert all(val(f"cost.{ds}.cpu.grad") <= val("cost.cifar10.cpu.grad") < val("prot.interactivems") for ds in P.DATASETS), \
+        "the text says: CIFAR-10 is the slowest case for the gradient attributions on the CPU, under the first response-time limit"
+    for ds in P.DATASETS:
+        assert val(f"out.{ds}.n") == val(f"add.{ds}.n"), "the classification table uses the additivity set"
+        assert val(f"out.{ds}.min.margin") < 0 < val(f"out.{ds}.kplus.margin") < val(f"out.{ds}.intact.margin"), \
+            "the text says: the median margin is negative at the minimum and positive at k+, below the intact one"
+        assert val(f"out.{ds}.min.orig") < 0.5 and val(f"out.{ds}.left") > 0.5, "the text says: another class on most images"
+        assert val(f"out.{ds}.kplus.cos") < -0.9 and val(f"out.{ds}.runs.kplus.cos.max") < -0.9, \
+            "the text says: largely reversed at k+"
+        assert val(f"out.{ds}.returned") > 0.99 and val(f"out.{ds}.kplus.orig") > 0.9, "the text says: the originally predicted class is the prediction again"
+        assert val(f"out.{ds}.runs.left.min") > 0.5, "the text says: the class changes on most images on every run"
+        assert val(f"out.{ds}.mis.kplus.orig") >= val("out.fashionmnist.mis.kplus.orig"), "the text says: at least, on Fashion-MNIST"
+        for short in ("returned", "kplus.returned", "kplus.orig"):
+            assert val(f"out.fashionmnist.{short}") <= val(f"out.{ds}.{short}") <= val(f"out.mnist.{short}"), \
+                "the text gives these as Fashion-MNIST to MNIST"
+        assert val("out.cifar10.min.pos") <= val(f"out.{ds}.min.pos") <= val("out.mnist.min.pos") and \
+            val("out.cifar10.mis.min.true") <= val(f"out.{ds}.mis.min.true") <= val("out.mnist.mis.min.true"), \
+            "the text gives these as CIFAR-10 to MNIST"
+    for ds in P.DATASETS:
+        a = lambda k: val(f"agg.{ds}.{k}")
+        assert val(f"agg.{ds}.n") == val(f"add.{ds}.n"), "the aggregation table uses the additivity set"
+        for mine, theirs in (("fixed.min", "grid.frozen.min"), ("routed.min", "grid.route.min"),
+                             ("fixed.rebound", "grid.frozen.rebound"), ("routed.rebound", "grid.route.rebound"),
+                             ("sum.cos", "kplus.cosfrozen"), ("kplusfrac", "kplusfrac")):
+            assert abs(a(mine) - val(f"add.{ds}.{theirs}")) < 1e-6, f"aggregation and additivity summaries agree on {mine}"
+        assert abs(a("routed.cos") - val(f"out.{ds}.kplus.cos")) < 1e-6, "aggregation and classification summaries agree"
+        assert abs(a("fixed.own.tau1.rise") - val(f"add.{ds}.ownrise")) < 1e-6, "the own-order rise is that of the additivity analysis"
+        assert 0.85 < a("fixed.share") < 0.95 and a("fixed.share") < a("uniform.share") < a("one.share") < 1, \
+            "the text says: about nine tenths with fixed couplings, less than without routing"
+        assert a("uniform.share") > 0.95, "the text says: within a few per cent of the routed rebound"
+        assert abs(a("fixed.mindiff")) < 0.005 and abs(a("uniform.mindiff")) < 0.005 and abs(a("one.mindiff")) < 0.005, \
+            "the text says: the minimum is as low without routing"
+        assert val("agg.fashionmnist.fixed.mindiff") <= a("fixed.mindiff") <= val("agg.cifar10.fixed.mindiff"), \
+            "the text gives this range as Fashion-MNIST to CIFAR-10"
+        assert a("proj.sign") == 1 and a("proj.negk") >= val("agg.fashionmnist.proj.negk") > 0.95, \
+            "the text says: the projection becomes negative on every image"
+        assert a("proj.risek") < 1e-9 and a("proj.risek.above") <= val("agg.cifar10.proj.risek.above") < 0.05, \
+            "the text says: the projection only falls up to k+"
+        assert a("sum.rebound") < a("fixed.rebound"), "the text says: the squash enlarges the rebound relative to the intact value"
+        assert a("uniform.rebound.above") == 1 and a("one.rebound.above") == 1, "the text says: a rebound on every image without routing"
+        assert a("uniform.intact") < a("one.intact") < a("routed.intact"), "the text says: shorter without routing"
+        assert a("uniform.rebound") > a("routed.rebound"), "the text says: larger relative to the shorter intact capsule"
+        assert all(a(f"uniform.own.{tag}.above") == 1 for tag in ("tau01", "tau1", "tau10")), \
+            "the text says: an own-order rise on every image at all three tolerances"
+        assert a("uniform.own.tau1.rise") >= val("agg.fashionmnist.uniform.own.tau1.rise"), "the text says: at least, on Fashion-MNIST"
+        assert a("fixed.own.tau1.above") > 0.9 and a("one.share.above") < 0.05 and a("uniform.share.above") < 0.05, \
+            "the text says: a rise on most images at the main tolerance; routed rebound the largest on most images"
+    assert val("agg.mnist.uniform.atk") > 1 and val("agg.cifar10.uniform.atk") > 1 > val("agg.fashionmnist.uniform.atk"), \
+        "the text says: longer than intact at k+ on MNIST and CIFAR-10"
+    assert all(N[f"out.mnist.{q}.orig"]["text"] == N[f"out.mnist.{q}.true"]["text"]
+               for q in ("intact", "b1", "b2", "b5", "b10", "kplus", "last", "min", "peak")), \
+        "the caption says: the first two MNIST rows coincide"
+    assert all(val(f"out.{ds}.runs.kplus.orig.min") < val(f"out.{ds}.kplus.orig") for ds in ("fashionmnist", "cifar10")), \
+        "the text says: lower on another run"
+    assert all(val("out.cifar10.runnerup") <= val(f"out.{ds}.runnerup") <= val("out.fashionmnist.runnerup") for ds in P.DATASETS), \
+        "the text gives the runner-up share as CIFAR-10 to Fashion-MNIST"
+    assert abs(val("out.mnist.kplus.cos")) > abs(val("out.fashionmnist.kplus.cos")) > abs(val("out.cifar10.kplus.cos")), \
+        "the text says: most completely on MNIST and least on CIFAR-10"
 
 
 def write():
@@ -700,14 +1739,19 @@ def write():
              "\\newcommand{\\V}[1]{\\ifcsname num@#1\\endcsname\\csname num@#1\\endcsname"
              "\\else\\PackageError{numbers}{Unknown number key '#1'}{Run scripts/make_numbers.py}\\fi}",
              ]
-    for k in sorted(NUMBERS):
+    used = set()
+    for name in ("manuscript.tex", "response_to_reviewers.tex"):
+        if (OUT.parent / name).exists():
+            used |= set(re.findall(r"\\V\{([^}]*)\}", (OUT.parent / name).read_text()))
+    keys = sorted(k for k in NUMBERS if k in used) if used else sorted(NUMBERS)
+    for k in keys:
         t = NUMBERS[k]["text"]
         body = t if NUMBERS[k].get("note") == "class name" or k in TEXT_KEYS or k.endswith(".word") else f"\\ensuremath{{{t}}}"
         lines.append(f"\\expandafter\\def\\csname num@{k}\\endcsname{{{body}}}")
     lines.append("\\makeatother")
     (OUT / "numbers.tex").write_text("\n".join(lines) + "\n")
     (OUT / "numbers.json").write_text(json.dumps(dict(sorted(NUMBERS.items())), indent=1))
-    print(f"wrote {len(NUMBERS)} numbers to paper/revision/generated/numbers.tex/.json")
+    print(f"wrote {len(NUMBERS)} numbers to paper/revision/generated/numbers.json, {len(keys)} of them to numbers.tex")
 
 
 def main():
@@ -716,14 +1760,23 @@ def main():
     architecture_numbers()
     fidelity_numbers(S)
     additivity_numbers(S)
+    additivity_run_numbers(S)
+    tolerance_numbers(S)
     confirmatory_numbers(S)
     robustness_numbers(S)
     run_range_numbers(S)
     margin_numbers()
+    outcomes_numbers()
+    aggregation_numbers()
+    direction_numbers(S)
     sanity_numbers()
     cost_numbers()
     gate_numbers()
+    tie_numbers()
+    union_numbers()
+    precision_numbers()
     case_numbers()
+    run_routing_numbers(S)
     figure_numbers()
     text_checks()
     write()

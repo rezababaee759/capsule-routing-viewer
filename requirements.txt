@@ -12,5 +12,6 @@ plotly==6.2.0
 streamlit==1.29.0
 Pillow==9.0.0
 websocket-client==1.7.0
-# Browser captures (scripts/capture_*.py): Google Chrome 140.0.7339.127 (headless).
+PyYAML==6.0.1
+# Browser captures (scripts/capture_app.py): Google Chrome 140.0.7339.127 (headless).
 # Figures use the Latin Modern fonts shipped with TeX Live (lmodern).
