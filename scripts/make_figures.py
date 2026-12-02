@@ -101,6 +101,9 @@ def fig_routing_dynamics():
     fig, axes = plt.subplots(3, 3, figsize=(FULL, 4.6), sharex=True)
     n_iter = len(records(DS[0])[0]["vlen_iter"])
     x = np.arange(1, n_iter + 1)
+    # one entropy range for every dataset, wide enough to show every image of both sets
+    ent_lo = min(min(q["entropy_top1_iter"]) for ds in DS for s in ("main", "misclassified")
+                 for q in records(ds, set_=s))
     for c, ds in enumerate(DS):
         main, mis = records(ds), records(ds, set_="misclassified")
         for r, (key, lab) in enumerate(rows):
@@ -114,8 +117,7 @@ def fig_routing_dynamics():
             ax.plot(x, np.median(marr, 0), color=RED, lw=1.4, ls="--", marker="o", markersize=3,
                     zorder=4, label="median, misclassified set")
             if key == "entropy_top1_iter":
-                lo = np.concatenate([arr.ravel(), marr.ravel()]).min()     # show every image
-                ax.set_ylim(max(0, lo - 0.01), 1.003)
+                ax.set_ylim(max(0, ent_lo - 0.01), 1.003)
             if key == "consensus_iter":
                 ax.set_ylim(-0.02, 1.0)
             if key == "vlen_iter":
@@ -422,7 +424,7 @@ def fig_gates():
     FIG_GATES_PER_CLASS main-set images of each class: the response, normalised by Δ_i, and
     its slope. Δ_i is the mean slope over [0, 1] and the Taylor estimate the slope at α = 1."""
     groups = [(1, f"ranks $\\kappa$, $\\kappa+1$ (top-{TOP_A} cutoff)", BLUE), (2, None, BLUE),
-              (3, f"rank {100 * P.TOP_SET_FRAC:g}% of $N$", TEAL), (0, "rank 1", INK)]
+              (3, f"rank {100 * P.TOP_SET_FRAC:g}% of $N$", GOLD), (0, "rank 1", INK)]
     fig, axes = plt.subplots(2, 3, figsize=(FULL, 4.2), sharex=True, sharey="row")
     for c, ds in enumerate(DS):
         z = np.load(RES / "gates" / f"{ds}_{P.REFERENCE_VARIANT[ds]}_main_curves.npz")
@@ -452,6 +454,7 @@ def fig_gates():
 # =========================================================================== magnitude
 def fig_magnitude():
     fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.55))
+    diag = (0, (4, 3))
     for c, (ax, ds) in enumerate(zip(axes, DS)):
         d = figdata(ds)
         mag = SUMMARY["runs"][f"{ds}/{P.REFERENCE_VARIANT[ds]}/main"]["magnitude"]
@@ -465,17 +468,16 @@ def fig_magnitude():
             else:
                 ax.scatter(ex[ok], est[ok], s=3.2, color=col, alpha=0.45, lw=0.45, marker=mk, zorder=z,
                            rasterized=True)
+            # per-panel slope legend in the empty lower-right corner, below the diagonal
             sl = mag[m]["slope_top5"]["median"]
-            yk = 0.93 if m == "taylor" else 0.84
-            ax.scatter([0.05], [yk], s=16, color=col, lw=0 if mk == "o" else 1.2, marker=mk,
+            yk = 0.17 if m == "taylor" else 0.07
+            ax.scatter([0.69], [yk], s=16, color=col, lw=0 if mk == "o" else 1.2, marker=mk,
                        transform=ax.transAxes, clip_on=False, zorder=7)
-            ax.text(0.09, yk, ("Taylor, through routing" if m == "taylor" else "Taylor, routing frozen") + f":  slope {sl:.2f}",
-                    transform=ax.transAxes, color=INK, fontsize=7.2, va="center")
+            ax.text(0.73, yk, f"slope {sl:.2f}", transform=ax.transAxes, color=INK, fontsize=7.2, va="center")
         lo, hi = ex[ex > 0].min(), max(ex.max(), d["mag_taylor"].max())
         # every drawable (positive) estimate stays inside the axes: nothing is clipped silently
         est_lo = min(d[f"mag_{m}"][(ex > 0) & (d[f"mag_{m}"] > 0)].min() for m in ("taylor", "taylor_frozen"))
-        ax.plot([lo, hi], [lo, hi], color=INK, lw=0.8, ls=(0, (4, 3)), zorder=6)
-        ax.text(0.96, 0.06, "dashed: $y = x$", transform=ax.transAxes, ha="right", fontsize=6.6, color=INK2)
+        ax.plot([lo, hi], [lo, hi], color=INK, lw=0.8, ls=diag, zorder=6)
         ax.set_xscale("log"); ax.set_yscale("log")
         ax.set_xlim(lo * 0.8, hi * 1.4); ax.set_ylim(min(lo, est_lo) * 0.6, hi * 3)
         for axis in (ax.xaxis, ax.yaxis):
@@ -484,6 +486,11 @@ def fig_magnitude():
         ax.set_xlabel(r"exact ablation effect $\Delta_i$")
         if c == 0:
             ax.set_ylabel(r"first-order estimate $\hat\Delta_i$")
+    handles = [Line2D([], [], marker="o", color=BLUE, lw=0, markersize=4, label="Taylor, through routing"),
+               Line2D([], [], marker="x", color=GOLD, lw=0, markersize=4.5, markeredgewidth=1.2,
+                      label="Taylor, routing frozen"),
+               Line2D([], [], color=INK, lw=0.8, ls=diag, label="$y = x$")]
+    fig.legend(handles=handles, loc="upper center", ncol=3, bbox_to_anchor=(0.53, 1.08))
     fig.tight_layout(w_pad=1.0)
     save(fig, "fig_magnitude")
 
@@ -552,7 +559,9 @@ def fig_sanity():
                     label=lab, zorder=4 if m == "taylor" else 3)
         ax.axhline(0, color=MUTED, lw=0.6)
         names = {"routing W": "routing weights", "+ primary conv": "+ primary-capsule\nconvolution", "+ conv1": "+ first\nconvolution"}
-        ax.set_xticks(x); ax.set_xticklabels([names.get(st, st) for st in stages], rotation=18, ha="right")
+        ax.set_xticks(x)
+        ax.set_xticklabels([names.get(st, st) for st in stages], rotation=35, ha="right", va="top",
+                           rotation_mode="anchor", linespacing=1.05)
         ax.set_ylim(-0.25, 1.08)
         ax.set_title(DATASET_TITLE[ds], pad=24)
         tvx = s[stages[-1]]["taylor_vs_exact"]["median"]
