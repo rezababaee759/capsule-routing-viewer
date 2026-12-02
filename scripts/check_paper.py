@@ -24,13 +24,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PAPER = ROOT / "paper" / "revision"
-WHITELIST = ["CIFAR-10", "Fashion-MNIST", "3D", "2D", "conv1", "Plotly.js", "ReLU"]
+WHITELIST = ["CIFAR-10", "Fashion-MNIST", "3D", "2D", "conv1", "Plotly.js", "ReLU", "TensorFloat-32", "TF32"]
 MATH_OK = set("012")
 
 
 def load_yaml(path):
-    """Minimal YAML subset reader (lists of mappings, scalars, nested `evidence` lists)."""
-    import yaml                                                              # noqa: F401
+    """Reads a YAML file (PyYAML)."""
+    import yaml
     return yaml.safe_load(path.read_text())
 
 

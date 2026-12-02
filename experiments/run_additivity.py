@@ -8,10 +8,13 @@ the intact input held fixed (φ_F), and compared with the additive prediction
 φ0 − Σ_{i∈S_k} Δ_i through the interaction I(S) = [φ0 − φ(S)] − Σ_{i∈S} Δ_i.
 
     python experiments/run_additivity.py --dataset mnist
+    python experiments/run_additivity.py --dataset mnist --variant seed42
+    python experiments/run_additivity.py --dataset mnist --variant seed42 --reference-tolerance
     python experiments/run_additivity.py --dataset mnist --set main --limit 3 --out /tmp/x
 
 Writes <out>/<dataset>_<variant>_<set>.json (one record per image) and
-<out>/<dataset>_<variant>_<set>_curves.npz (curves on the protocol grid).
+<out>/<dataset>_<variant>_<set>_curves.npz (curves on the protocol grid); with
+--reference-tolerance the names end in <set>_reference_tolerance.
 """
 
 import argparse
@@ -127,8 +130,13 @@ def thresholded(ex, exf, order, y_r, y_f, y_ff, tau):
             "frozen_own_kplus": kplus_own, "frozen_own_pre_rise": drawup(y_ff, min(kplus_own, N - 1))}
 
 
-def analyse(model, u, j, ex, order, phi_r, tau):
+def analyse(model, u, j, ex, order, phi_r, tau, own_tau=None):
+    """Record and grid curves of one image. τ decides which effects count as clearly positive
+    or negative. `own_tau`, the tolerance calibrated on the analysed model when τ is taken
+    from another run, bounds the float32 error in the routing share and adds the
+    τ-dependent quantities at the model's own tolerance."""
     N = u.shape[1]
+    noise_tau = tau if own_tau is None else own_tau
     phi0 = phi_r[0]
     w = AT.frozen_votes(model, u, j)
     exf = AT.frozen_ablation(w)
@@ -162,7 +170,7 @@ def analyse(model, u, j, ex, order, phi_r, tau):
         # the k summed single effects can carry.
         ir, if_ = i_r[k] / phi0, i_f[k] / phi0
         den = abs(if_) + abs(ir - if_)
-        share = abs(ir - if_) / den if abs(ir - if_) > k * tau / phi0 else float("nan")
+        share = abs(ir - if_) / den if abs(ir - if_) > k * noise_tau / phi0 else float("nan")
         return {"k": int(k), "I_R": float(ir), "I_F": float(if_), "R": float(y_r[k] - phi_f[k] / phi0),
                 "route_share": float(share), "cos_frozen": float(cos_f[k])}
 
@@ -174,23 +182,61 @@ def analyse(model, u, j, ex, order, phi_r, tau):
            "grid": {"route": curve_summary(grid, y_r[grid], N), "frozen": curve_summary(grid, y_f[grid], N),
                     "frozen_own": curve_summary(grid, y_ff[grid], N)},
            "by_tau": by_tau, "points": {name: at(k) for name, k in points.items()}}
+    if own_tau is not None:
+        rec["by_tau_own"] = {str(f): thresholded(ex, exf, order, y_r, y_f, y_ff, f * own_tau)
+                             for f in P.ADDITIVITY_TOL_SENSITIVITY}
     curves = {"route": y_r, "frozen": y_f, "additive": 1 - add / phi0, "I_R": i_r / phi0,
               "I_F": i_f / phi0, "frozen_norm_s": psi_f / psi_f[0], "frozen_cos_s": cos_f}
     return rec, {k: c[grid] for k, c in curves.items()}
 
 
+def recorded_misclassified(dataset):
+    """Path of the misclassified set recorded for the reference run, with its indices and the
+    accuracy of that run; indices and accuracy are None if it has not been recorded."""
+    path = RESULTS / "fidelity" / f"{dataset}_{P.REFERENCE_VARIANT[dataset]}_misclassified.json"
+    if not path.exists():
+        return path, None, None
+    prov = json.loads(path.read_text())["provenance"]
+    return path, prov["indices"], prov["test_accuracy_full"]
+
+
+def reference_tolerance(spec, dataset):
+    """The tolerances calibrated on the reference run, from its stored result."""
+    reference = P.REFERENCE_VARIANT[dataset]
+    path = RESULTS / "additivity" / f"{dataset}_{reference}_additivity.json"
+    run = json.loads(path.read_text())
+    if run["provenance"]["limit"] or run["provenance"]["checkpoint_md5"] != md5(spec.checkpoint(reference)):
+        raise ValueError(f"{path} is not a full result of the current checkpoint of {reference}")
+    return {"variant": reference, "tau": run["calibration"]["tau"], "tau_c": run["calibration"]["tau_c"],
+            "md5": md5(path), "routing_share_bound": "own"}
+
+
+def additivity_images(targets, misclassified):
+    """The additivity set: the same test images for every run of a dataset."""
+    return additivity_set(len(targets), set(main_set(targets)) | pilot_indices(len(targets)) | set(misclassified))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True, choices=list(DATASETS))
+    ap.add_argument("--variant", default=None, choices=list(P.VARIANTS), help="default: the reference run")
     ap.add_argument("--set", default="additivity", choices=["additivity", "main"])
+    ap.add_argument("--reference-tolerance", action="store_true",
+                    help="decide with the tolerance of the reference run instead of the run's own")
     ap.add_argument("--limit", type=int, default=None,
                     help="debug: first n images only, of the image set and of the calibration set")
     ap.add_argument("--out", type=Path, default=RESULTS / "additivity")
     args = ap.parse_args()
+    spec, reference = DATASETS[args.dataset], P.REFERENCE_VARIANT[args.dataset]
+    variant = args.variant or reference
+    if args.reference_tolerance and variant == reference:
+        ap.error(f"{reference} is the reference run; --reference-tolerance applies to the other runs")
+    tolerance = reference_tolerance(spec, args.dataset) if args.reference_tolerance else None
+    stem = args.out / f"{args.dataset}_{variant}_{args.set}{'_reference_tolerance' if tolerance else ''}"
+    args.out.mkdir(parents=True, exist_ok=True)
     set_determinism()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    spec, variant = DATASETS[args.dataset], P.REFERENCE_VARIANT[args.dataset]
     model = spec.build_model(device, variant)
     ds = spec.dataset(train=False)
     targets = spec.targets(ds)
@@ -199,16 +245,18 @@ def main():
     pilot = pilot_indices(len(targets))
     # The misclassified set that was analysed is the recorded one; recomputing it can differ
     # across devices when a borderline prediction changes the seeded draw.
-    recorded = RESULTS / "fidelity" / f"{args.dataset}_{variant}_misclassified.json"
-    if recorded.exists():
-        rec_prov = json.loads(recorded.read_text())["provenance"]
-        mis_idx, acc = rec_prov["indices"], rec_prov["test_accuracy_full"]
-    else:
+    recorded, mis_idx, acc = recorded_misclassified(args.dataset)
+    recorded_md5 = md5(recorded) if recorded.exists() else None
+    if variant != reference:
+        if mis_idx is None:
+            raise FileNotFoundError(f"{recorded} defines the image set of every run and is missing")
+        own = json.loads((RESULTS / "fidelity" / f"{args.dataset}_{variant}_main.json").read_text())["provenance"]
+        if own["checkpoint_md5"] != md5(spec.checkpoint(variant)):
+            raise ValueError(f"the stored main-set result of {variant} was made with another checkpoint")
+        acc = own["test_accuracy_full"]
+    elif mis_idx is None:
         mis_idx, acc = misclassified_set(model, ds, targets, device, exclude=set(main_idx) | pilot)
-    if args.set == "additivity":
-        idx = additivity_set(len(targets), set(main_idx) | pilot | set(mis_idx))
-    else:
-        idx = main_idx
+    idx = additivity_images(targets, mis_idx) if args.set == "additivity" else main_idx
     cal_idx = [i for c in range(len(spec.classes))
                for i in main_idx[c * P.N_PER_CLASS: c * P.N_PER_CLASS + P.ADDITIVITY_CALIBRATION_PER_CLASS]]
     if args.limit:
@@ -225,7 +273,8 @@ def main():
         u = AT.primary_capsules(model, x)
         j = AT.predicted_class(model, u)
         ex, order, phi_r = image_core(model, u, j)
-        rec, cur = analyse(model, u, j, ex, order, phi_r, cal["tau"])
+        rec, cur = (analyse(model, u, j, ex, order, phi_r, tolerance["tau"], own_tau=cal["tau"]) if tolerance
+                    else analyse(model, u, j, ex, order, phi_r, cal["tau"]))
         records.append({"idx": int(i), "label": int(targets[i]), "pred": j, "correct": bool(j == targets[i]),
                         **rec})
         N = rec["N"]
@@ -233,8 +282,6 @@ def main():
         if (n + 1) % 100 == 0 or n + 1 == len(idx):
             print(f"  {n + 1}/{len(idx)}  {time.time() - t0:.0f}s", flush=True)
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    stem = args.out / f"{args.dataset}_{variant}_{args.set}"
     np.savez_compressed(f"{stem}_curves.npz", idx=np.array(idx), grid=deletion_grid(N),
                         names=np.array(sorted(cur)), curves=np.stack(curves).astype(np.float32))
     Path(f"{stem}.json").write_text(json.dumps({
@@ -243,7 +290,9 @@ def main():
                                  checkpoint_md5=md5(spec.checkpoint(variant)),
                                  test_accuracy_full=acc, n_images=len(idx), indices=idx, limit=args.limit,
                                  excluded={"pilot": len(pilot), "main": len(main_idx), "misclassified": len(mis_idx)},
-                                 seconds=round(time.time() - t0, 1)),
+                                 image_set={"variant": reference, "misclassified_md5": recorded_md5,
+                                            "errors_in_set": sum(not r["correct"] for r in records)},
+                                 tolerance=tolerance, seconds=round(time.time() - t0, 1)),
         "calibration": cal, "records": records}))
     print(f"wrote {stem}.json")
 

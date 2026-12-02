@@ -1,9 +1,9 @@
 """
 Print style for the paper's figures.
 
-Palette: checked with the dataviz skill's palette validator (light mode, white
-surface): the five family hues pass its adjacent-pair checks and contrast check, and
-the first three pass its all-pairs check (used for scatter / small multiples).
+Palette: checked for distinctness and contrast on a white surface: the five family hues
+are distinct in adjacent pairs and have enough contrast against white, and the first three
+are distinct in all pairs (used for scatter / small multiples).
 Methods are coloured by FAMILY, trivial baselines are neutral grey + dashed, and the
 exact-ablation reference is ink.
 """
@@ -95,7 +95,6 @@ plt.rcParams.update({
 
 # MDPI text block is ~16.9 cm wide
 FULL = 16.9 / 2.54
-HALF = 8.2 / 2.54
 
 
 def save(fig, name):
@@ -106,9 +105,9 @@ def save(fig, name):
     print(f"  saved paper/revision/figures/{name}.pdf/.png")
 
 
-def panel_label(ax, letter, x=-0.02, y=1.04):
+def panel_label(ax, letter, x=-0.02, y=1.04, ha="right", va="bottom"):
     ax.text(x, y, f"({letter})", transform=ax.transAxes, fontsize=10, fontweight="bold",
-            color=INK, ha="right", va="bottom")
+            color=INK, ha=ha, va=va)
 
 
 def case_index(dataset, case):

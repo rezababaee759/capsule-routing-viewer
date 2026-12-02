@@ -29,10 +29,6 @@ INFLUENCE_Y = -1.0
 PX = 0.5                    # scene units per input pixel
 N_BINS = 8
 
-# Trace order is shared with hero.js
-TR_PRIMARY, TR_DIGITS, TR_IMAGE, TR_INFLUENCE, TR_GRID, TR_LABELS, TR_FOCUS = range(7)
-TR_BIN0 = 7
-
 METHODS = [  # (key, label) shown in the attribution switcher
     ("exact", "exact ablation Δ"),
     ("taylor", "Taylor ⟨∂φ/∂u, u⟩"),
@@ -109,7 +105,7 @@ def build_payload(trace, attr, classes):
         "coupling": [np.round(it["c"], 5).tolist() for it in iters],
         "entropy": [np.round(A.normalized_entropy(it["c"]), 4).tolist() for it in iters],
         "digitNorm": np.round(trace["digit_norms"], 4).tolist(),
-        # Lines are normalized by the largest coupling of ANY class in ANY iteration,
+        # Lines are normalised by the largest coupling of ANY class in ANY iteration,
         # so the uniform first iteration and non-predicted classes read as weak.
         "digitMax": [float(max(it["c"].max() for it in iters))] * K,
         "activation": np.round(trace["u_norm"], 4).tolist(),
@@ -169,6 +165,7 @@ def build_figure(trace, attr, classes):
     pos = lay.primary_positions()
     dpos = lay.digit_positions(K)
 
+    # The order of the traces below is the TR table of hero.js.
     fig = go.Figure()
 
     hover = [f"Primary capsule {i}<br>grid ({gx}, {gy}) · type {t}<br>"
@@ -306,7 +303,7 @@ _TEMPLATE = """<!doctype html><html><head><meta charset="utf-8">
     <div><span class="sw" style="background:__RED__;height:5px"></span>strong coupling</div>
   </div>
   <div id="bar" class="panel">
-    <button id="play">▶ play routing</button>
+    <button id="play">► play routing</button>
     <input id="scrub" type="range" min="0" max="__MAXIT__" step="0.01" value="__MAXIT__">
     <div class="sep"></div>
     <span id="digits"></span>

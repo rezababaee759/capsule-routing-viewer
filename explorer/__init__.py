@@ -1,1 +1,1 @@
-"""CapsNet Routing Explorer: data, analysis and visualization helpers."""
+"""Routing Explorer: data, analysis and visualisation helpers."""

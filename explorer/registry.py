@@ -12,7 +12,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 from torchvision import datasets, transforms
 
 from capsule_core import CapsuleNetwork
@@ -22,11 +21,10 @@ ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "models"
 DATA = ROOT / "data"
 
-# Input-transform contract of the CIFAR-10 checkpoints: these are the constants used by
-# the training script that produced them (CapsNet-App training/train_cifar10.py, also
-# core/transforms.py there). They are the widely copied CIFAR-10 normalisation values,
-# not the exact per-channel std of the training set; what matters here is that they
-# match training, so do not "correct" them.
+# Input-transform contract of the CIFAR-10 checkpoints: training/train.py normalises with
+# these constants. They are the widely copied CIFAR-10 normalisation values, not the exact
+# per-channel std of the training set; what matters here is that they match training, so
+# do not "correct" them.
 CIFAR10_MEAN = (0.4914, 0.4822, 0.4465)
 CIFAR10_STD = (0.2023, 0.1994, 0.2010)
 

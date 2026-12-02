@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Case studies (rule-selected in scripts/figure_data.py): for each dataset, the most
-confident correct prediction, the most confident error, and the correct prediction
+Case studies (rule-selected in scripts/figure_data.py): for each dataset, the correct
+prediction with the largest φ, the error with the largest φ, and the correct prediction
 with the smallest top-2 margin. Each grid cell's positive effect (summed over capsule
 types) is drawn as a Gaussian centred on its receptive field to give a capsule
 attribution projection; exact ablation and the Taylor estimate are shown side by side.
@@ -22,8 +22,8 @@ from explorer import attribution as AT                                      # no
 from explorer import protocol as P                                          # noqa: E402
 from explorer.registry import DATASETS, geometry_of                         # noqa: E402
 
-CASES = [("confident_correct", "most confident correct"), ("ambiguous", "smallest margin (correct)"),
-         ("confident_error", "most confident error")]
+CASES = [("confident_correct", r"largest $\varphi$ (correct)"), ("ambiguous", "smallest margin (correct)"),
+         ("confident_error", r"largest $\varphi$ (error)")]
 WARM = LinearSegmentedColormap.from_list("warm", ["#ffd27a", GOLD, "#b2341f"])
 
 
@@ -88,7 +88,7 @@ def main():
             cls = spec.classes
             ok = res["pred"] == label
             txt = (f"{cls[label]} → {cls[res['pred']]}\n"
-                   f"$\\|v_{{\\hat\\jmath}}\\|$ = {res['phi']:.2f}  ·  top-{100 * P.TOPK_FRACS[0]:g}% recovered {100 * ag:.0f}%")
+                   f"$\\varphi$ = {res['phi']:.2f}  ·  top-{100 * P.TOPK_FRACS[0]:g}% recovered {100 * ag:.0f}%")
             fig.text((outer[r, c].get_position(fig).x0 + outer[r, c].get_position(fig).x1) / 2,
                      outer[r, c].get_position(fig).y0 - 0.008, txt, ha="center", va="top", fontsize=6.8,
                      linespacing=1.35,
@@ -104,7 +104,7 @@ def main():
 def AT_agree(res):
     ex, ty = res["exact"], res["taylor"]
     k = int(np.ceil(P.TOPK_FRACS[0] * len(ex)))
-    return len(set(np.argsort(-ty)[:k]) & set(np.argsort(-ex)[:k])) / k
+    return len(set(np.argsort(-ty, kind="stable")[:k]) & set(np.argsort(-ex, kind="stable")[:k])) / k
 
 
 if __name__ == "__main__":

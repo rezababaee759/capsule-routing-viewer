@@ -1,6 +1,7 @@
 # datasets and model weights are not tracked
 data/
 models/
+capsule-routing-viewer-models.zip
 *.pt
 # python / latex build artefacts
 __pycache__/
@@ -11,9 +12,8 @@ paper/revision/*.bbl
 paper/revision/*.blg
 paper/revision/*.out
 paper/revision/*.toc
-# manuscript sources (under review; not distributed with the code)
-paper/submitted/
-paper/revision/*
-!paper/revision/figures/
+paper/revision/manuscript_diff.tex
+paper/revision/*.pdf
+!paper/revision/figures/*.pdf
 # temporary pages that scripts/capture_app.py writes and loads for the screenshots
 paper/revision/figures/raw/page_*.html

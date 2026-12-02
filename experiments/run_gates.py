@@ -1,24 +1,32 @@
 #!/usr/bin/env python3
 """
-Gate analysis on the reference run of each dataset, in double precision.
+Gate analysis on the main set of one run, in double precision.
 
 The network is rebuilt from the raw state_dict in float64 (convolutions, capsule reshaping,
 squash, dynamic routing), independent of the app's code path; exact ablation is a plain loop
-and the Taylor term comes from autograd on that graph. On GATE_N_PER_DATASET main-set images
-per dataset it records:
+and the Taylor term comes from autograd on that graph. Per image it records:
   * the capsule gate f_i(α) = φ(u with u_i scaled by α), routing re-run and ĵ fixed, for the
     capsules at true ranks 1, k, k+1 and ⌈TOP_SET_FRAC·N⌉; Δ_i = f_i(1) − f_i(0) is the mean
     slope over [0, 1] and the Taylor estimate f_i'(1) the slope at α = 1;
   * the gap between the true k-th and (k+1)-th effects at the top-1% cutoff and the Taylor
     error around it, the pairs across the cutoff that Taylor orders correctly, and its misses;
-  * P@1% of the Taylor estimate and of the exact effects under multiplicative noise
-    (GATE_NOISE_SIGMAS), and the log-log fit of Taylor against Δ;
+  * P@1% of the Taylor estimate and of the exact effects under multiplicative noise, of fixed
+    sizes (GATE_NOISE_SIGMAS) and of the sizes of the Taylor error of the image itself (its
+    spread around the cutoff and the residual of the log-log fit), and that fit;
   * the recomputed predictions, P@1% and rank correlations next to the stored records.
-Writes results/gates.json.
+
+    python experiments/run_gates.py --dataset mnist --variant seed42
+
+Writes results/gates/<dataset>_<variant>_main.json (provenance, one row per image) and
+results/gates/<dataset>_<variant>_main_curves.npz (the gates, and the exact effects and
+Taylor estimates of the true top TOP_SET_FRAC).
 """
 
 import argparse
 import json
+import sys
+import time
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -105,31 +113,43 @@ def p_at(scores, ref, frac):
     return np.intersect1d(a, b).size / k
 
 
+def gate_ranks(k, N):
+    return (("rank1", 1), ("rank_k", k), ("rank_k1", k + 1), ("rank_topset", int(np.ceil(P.TOP_SET_FRAC * N))))
+
+
+class Violation(Exception):
+    pass
+
+
 def gate_measures(net, u, j, ex, ty, k):
     """Why the top-k set survives: the margin at the cutoff, Taylor's error around it, the
-    misses, and the gates of the capsules at true ranks 1, k, k+1 and ⌈TOP_SET_FRAC·N⌉."""
+    misses, and the gates of the capsules at true ranks 1, k, k+1 and ⌈TOP_SET_FRAC·N⌉.
+    Returns the measures and the gates as an array [capsule, α]."""
     N = len(ex)
     o = np.argsort(-ex, kind="stable")
     rank = np.empty(N, int); rank[o] = np.arange(1, N + 1)
     win = o[int(np.ceil(k / 2)) - 1: k + int(np.ceil(k / 2))]          # true ranks ⌈k/2⌉ … k + ⌈k/2⌉
-    assert (ex[win] > 0).all() and (ty[win] > 0).all()
+    if not ((ex[win] > 0).all() and (ty[win] > 0).all()):
+        raise Violation("an effect or estimate around the cutoff is not positive")
     r = ty / np.where(ex != 0, ex, np.nan)
     inside, outside = win[rank[win] <= k], win[rank[win] > k]
     pairs = (ty[inside][:, None] > ty[outside][None, :]).mean()
     topt = set(np.argsort(-ty, kind="stable")[:k])
     misses = [{"true_rank": int(rank[i]), "ratio": float(r[i]),
-               "gap_to_next": float(ex[i] / ex[o[rank[i]]])} for i in o[:k] if i not in topt]
+               "gap_to_next": float(ex[i] / ex[o[rank[i]]]),
+               "gap_to_outside": float(ex[i] / ex[o[k]])} for i in o[:k] if i not in topt]
     alphas = np.linspace(0, 1, P.GATE_STEPS)
     h = 1e-6
-    gates = {}
-    for name, rk in (("rank1", 1), ("rank_k", k), ("rank_k1", k + 1),
-                     ("rank_topset", int(np.ceil(P.TOP_SET_FRAC * N)))):
+    gates, curves = {}, []
+    for name, rk in gate_ranks(k, N):
         i = int(o[rk - 1])
-        assert ex[i] > 0
+        if not ex[i] > 0:
+            raise Violation(f"the effect at true rank {rk} is not positive")
         f = gate(net, u, i, j, alphas)
         fm, fp = gate(net, u, i, j, [1 - h, 1 + h])
         chord = f[0] + (f[-1] - f[0]) * alphas
-        gates[name] = {"true_rank": rk, "exact": float(ex[i]), "taylor": float(ty[i]), "f": f.tolist(),
+        curves.append(f)
+        gates[name] = {"true_rank": rk, "exact": float(ex[i]), "taylor": float(ty[i]),
                        "chord_dev": float(np.abs(f - chord).max() / ex[i]),
                        "slope_at_1_fd": float((fp - fm) / (2 * h))}
     return {"cutoff_gap_ratio": float(ex[o[k - 1]] / ex[o[k]]),
@@ -137,87 +157,114 @@ def gate_measures(net, u, j, ex, ty, k):
             "cutoff_logratio_sd": float(np.std(np.log(r[win]))),
             "boundary_pairs_ordered": float(pairs),
             "ratio_top1": float(r[o[0]]),
-            "misses": misses, "gates": gates}
+            "misses": misses, "gates": gates}, np.array(curves)
+
+
+def matched_noise(ex, sigma, rng):
+    """Mean P@1% of the exact effects under multiplicative noise of log-scale size sigma."""
+    return float(np.mean([p_at(ex * np.exp(rng.normal(0, sigma, len(ex))), ex, P.TOPK_FRACS[0])
+                          for _ in range(P.GATE_MATCHED_DRAWS)]))
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=P.GATE_N_PER_DATASET, help="images per dataset")
+    ap.add_argument("--dataset", required=True, choices=list(DATASETS))
+    ap.add_argument("--variant", default=None, choices=list(P.VARIANTS), help="default: the reference run")
+    ap.add_argument("--per_class", type=int, default=P.N_PER_CLASS, help="debug: first n main-set images per class")
+    ap.add_argument("--out", type=Path, default=RESULTS / "gates")
     args = ap.parse_args()
+    variant = args.variant or P.REFERENCE_VARIANT[args.dataset]
+    if not 1 <= args.per_class <= P.N_PER_CLASS:
+        ap.error(f"--per_class must be between 1 and {P.N_PER_CLASS}")
+    if args.per_class != P.N_PER_CLASS and RESULTS.resolve() in (args.out.resolve(), *args.out.resolve().parents):
+        ap.error("a run on part of the main set is not written under results/; give --out")
+    args.out.mkdir(parents=True, exist_ok=True)
     set_determinism()
-    report = {}
-    for key, spec in DATASETS.items():
-        run = json.loads((RESULTS / "fidelity" / f"{key}_{P.REFERENCE_VARIANT[key]}_main.json").read_text())
-        recs = run["records"]
-        state = torch.load(spec.checkpoint(), map_location="cpu")
-        net = Net64(state, spec.n_types)
-        ds = spec.dataset()
-        pick = np.random.default_rng(P.GATE_PICK_SEED).choice(len(recs), args.n, replace=False)
-        rows = []
-        for p in pick:
-            rec = recs[p]
-            x = ds[rec["idx"]][0].unsqueeze(0)
-            u = net.primary(x)
-            with torch.no_grad():
-                v = net.route(u)
-            j = int(v.norm(dim=-1).argmax())
-            ex = exact_loop(net, u, j)
-            ty = taylor64(net, u, j)
-            N = len(ex)
-            # ties: exactly equal values among the exact effects (float64)
-            uniq = np.unique(ex).size
-            srt = np.sort(ex)[::-1]
-            k1 = int(np.ceil(P.TOPK_FRACS[0] * N))
-            # noise injection: multiplicative log-normal error on the EXACT values
-            rng = np.random.default_rng(int(rec["idx"]))
-            noise = {}
-            for sig in P.GATE_NOISE_SIGMAS:
-                noisy = ex * np.exp(rng.normal(0, sig, N))
-                noise[str(sig)] = p_at(noisy, ex, P.TOPK_FRACS[0])
-            # Is Taylor's error systematic (monotone in Δ) or random? Log-log fit on the
-            # true top 5% (positive effects): R² near 1 means a smooth distortion, which
-            # preserves the ranking even when magnitudes are off.
-            top5 = np.argsort(-ex)[:int(np.ceil(P.TOP_SET_FRAC * N))]
-            pos = top5[(ex[top5] > 0) & (ty[top5] > 0)]
-            lx, ly = np.log(ex[pos]), np.log(ty[pos])
-            slope, icpt = np.polyfit(lx, ly, 1)
-            r2 = 1 - np.sum((ly - (slope * lx + icpt)) ** 2) / np.sum((ly - ly.mean()) ** 2)
-            # random-noise level that would match Taylor's observed log-residual spread
-            resid_sd = float(np.std(ly - (slope * lx + icpt)))
-            row = {
-                "loglog_slope_top5": float(slope), "loglog_r2_top5": float(r2),
-                "loglog_resid_sd_top5": resid_sd,
-                "idx": rec["idx"], "pred_stored": rec["pred"], "pred_independent": j,
-                "phi_stored": rec["phi"], "phi_independent": float(v[j].norm()),
-                "p1_independent": p_at(ty, ex, P.TOPK_FRACS[0]), "p1_stored": rec["rank"]["taylor"]["p1"],
-                "tau_independent": float(kendalltau(ty, ex)[0]), "tau_stored": rec["rank"]["taylor"]["tau"],
-                "rho_independent": float(spearmanr(ty, ex)[0]), "rho_stored": rec["rank"]["taylor"]["rho"],
-                "unique_exact_values": int(uniq), "N": N,
-                "frac_exact_abs_below_1e-9": float(np.mean(np.abs(ex) < 1e-9)),
-                "rel_err_taylor_top1pct": float(np.median(np.abs(ty[np.argsort(-ex)[:k1]] - srt[:k1]) / srt[:k1])),
-                "noise_p1": noise,
-                **gate_measures(net, u, j, ex, ty, k1),
-            }
-            rows.append(row)
-            print(f"{key:13s} idx {rec['idx']:5d} | pred {j}=={rec['pred']} φ {row['phi_independent']:.6f} vs "
-                  f"{rec['phi']:.6f} | P@1% indep {row['p1_independent']:.3f} stored {row['p1_stored']:.3f} | "
-                  f"τ {row['tau_independent']:.4f}/{row['tau_stored']:.4f} | top-1%-rel-err "
-                  f"{row['rel_err_taylor_top1pct']:.2f} | log-log R² {r2:.4f} slope {slope:.3f} resid sd {resid_sd:.3f} | "
-                  f"noise P@1% {noise}", flush=True)
-        report[key] = {
-            "rows": rows,
-            "max_abs_diff": {k: float(max(abs(r[f"{k}_independent"] - r[f"{k}_stored"]) for r in rows))
-                             for k in ("p1", "tau", "rho", "phi")},
-            "pred_agreement": float(np.mean([r["pred_independent"] == r["pred_stored"] for r in rows])),
+
+    key, spec = args.dataset, DATASETS[args.dataset]
+    stored = RESULTS / "fidelity" / f"{key}_{variant}_main.json"
+    full = json.loads(stored.read_text())["records"]
+    assert len(full) == len(spec.classes) * P.N_PER_CLASS
+    recs = [r for c in range(len(spec.classes)) for r in full[c * P.N_PER_CLASS: c * P.N_PER_CLASS + args.per_class]]
+    net = Net64(torch.load(spec.checkpoint(variant), map_location="cpu"), spec.n_types)
+    ds = spec.dataset()
+
+    rows, curves, top, violation, t0 = [], [], {"capsules": [], "exact": [], "taylor": [], "taylor_top": []}, None, time.time()
+    for n, rec in enumerate(recs):
+        x = ds[rec["idx"]][0].unsqueeze(0)
+        u = net.primary(x)
+        with torch.no_grad():
+            v = net.route(u)
+        j = int(v.norm(dim=-1).argmax())
+        ex = exact_loop(net, u, j)
+        ty = taylor64(net, u, j)
+        N = len(ex)
+        uniq = np.unique(ex).size
+        srt = np.sort(ex)[::-1]
+        k1 = int(np.ceil(P.TOPK_FRACS[0] * N))
+        rng = np.random.default_rng(int(rec["idx"]))
+        noise = {}
+        for sig in P.GATE_NOISE_SIGMAS:
+            noisy = ex * np.exp(rng.normal(0, sig, N))
+            noise[str(sig)] = p_at(noisy, ex, P.TOPK_FRACS[0])
+        top5 = np.argsort(-ex)[:int(np.ceil(P.TOP_SET_FRAC * N))]
+        pos = top5[(ex[top5] > 0) & (ty[top5] > 0)]
+        lx, ly = np.log(ex[pos]), np.log(ty[pos])
+        slope, icpt = np.polyfit(lx, ly, 1)
+        r2 = 1 - np.sum((ly - (slope * lx + icpt)) ** 2) / np.sum((ly - ly.mean()) ** 2)
+        resid_sd = float(np.std(ly - (slope * lx + icpt)))
+        row = {
+            "loglog_slope_top5": float(slope), "loglog_r2_top5": float(r2),
+            "loglog_resid_sd_top5": resid_sd, "loglog_excluded_top5": int(len(top5) - len(pos)),
+            "idx": rec["idx"], "label": rec["label"], "pred_stored": rec["pred"], "pred_independent": j,
+            "phi_stored": rec["phi"], "phi_independent": float(v[j].norm()),
+            "p1_independent": p_at(ty, ex, P.TOPK_FRACS[0]), "p1_stored": rec["rank"]["taylor"]["p1"],
+            "tau_independent": float(kendalltau(ty, ex)[0]), "tau_stored": rec["rank"]["taylor"]["tau"],
+            "rho_independent": float(spearmanr(ty, ex)[0]), "rho_stored": rec["rank"]["taylor"]["rho"],
+            "unique_exact_values": int(uniq), "N": N,
+            "frac_exact_abs_below_1e-9": float(np.mean(np.abs(ex) < 1e-9)),
+            "rel_err_taylor_top1pct": float(np.median(np.abs(ty[np.argsort(-ex)[:k1]] - srt[:k1]) / srt[:k1])),
+            "noise_p1": noise, "violation": None,
         }
-        print(f"  => {key}: max |independent − stored|: {report[key]['max_abs_diff']}, "
-              f"pred agreement {report[key]['pred_agreement']}")
-    out = RESULTS / "gates.json"
-    report["provenance"] = provenance(n=args.n, pick_seed=P.GATE_PICK_SEED, sigmas=list(P.GATE_NOISE_SIGMAS),
-                                      gate_steps=P.GATE_STEPS,
-                                      inputs={k: md5(RESULTS / "fidelity" / f"{k}_{P.REFERENCE_VARIANT[k]}_main.json") for k in DATASETS})
-    out.write_text(json.dumps(report, indent=1))
+        try:
+            measures, f = gate_measures(net, u, j, ex, ty, k1)
+        except Violation as e:
+            row["violation"] = violation = str(e)
+            rows.append(row)
+            print(f"  image {rec['idx']}: {violation}", flush=True)
+            break
+        rng = np.random.default_rng([int(rec["idx"]), 1])
+        row.update(measures)
+        row["noise_p1_matched"] = {"cutoff": matched_noise(ex, measures["cutoff_logratio_sd"], rng),
+                                   "fit": matched_noise(ex, resid_sd, rng)}
+        rows.append(row)
+        curves.append(f)
+        top["capsules"].append(top5); top["exact"].append(ex[top5]); top["taylor"].append(ty[top5])
+        top["taylor_top"].append(np.argsort(-ty, kind="stable")[:k1])
+        if (n + 1) % 50 == 0 or n + 1 == len(recs):
+            print(f"  {n + 1}/{len(recs)}  {time.time() - t0:.0f}s", flush=True)
+
+    out = args.out / f"{key}_{variant}_main.json"
+    out.write_text(json.dumps({
+        "provenance": provenance(dataset=key, variant=variant, checkpoint=spec.checkpoint(variant).name,
+                                 checkpoint_md5=md5(spec.checkpoint(variant)), n_images=len(rows),
+                                 indices=[r["idx"] for r in rows], per_class=args.per_class,
+                                 sigmas=list(P.GATE_NOISE_SIGMAS), matched_draws=P.GATE_MATCHED_DRAWS,
+                                 gate_steps=P.GATE_STEPS, gate_ranks=[name for name, _ in gate_ranks(1, 1)],
+                                 inputs={str(stored.relative_to(RESULTS)): md5(stored)},
+                                 seconds=round(time.time() - t0, 1)),
+        "max_abs_diff": {k: float(max(abs(r[f"{k}_independent"] - r[f"{k}_stored"]) for r in rows))
+                         for k in ("p1", "tau", "rho", "phi")},
+        "pred_agreement": float(np.mean([r["pred_independent"] == r["pred_stored"] for r in rows])),
+        "rows": rows}, indent=1))
+    np.savez_compressed(args.out / f"{key}_{variant}_main_curves.npz",
+                        idx=np.array([r["idx"] for r in rows if r["violation"] is None]),
+                        alpha=np.linspace(0, 1, P.GATE_STEPS), f=np.array(curves),
+                        top_capsules=np.array(top["capsules"]), top_exact=np.array(top["exact"]),
+                        top_taylor=np.array(top["taylor"]), taylor_top=np.array(top["taylor_top"]))
     print(f"wrote {out}")
+    if violation:
+        sys.exit(f"stopped at a violation: {violation}")
 
 
 if __name__ == "__main__":

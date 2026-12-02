@@ -11,12 +11,12 @@ Architecture Overview:
                   → DigitCaps (routing) → 10×16
                   → Decoder → 28×28 reconstruction
 
-Routing Strategies:
-    - Dynamic: Standard dynamic routing by agreement
-    - Uniform: Equal routing weights (baseline)
-    - Random: Random routing weights (baseline)
-    - TopK: Route only to top-k most similar capsules
-    - Sparse: Threshold-based sparse routing
+Routing Strategies (the `routing_strategy` key):
+    - dynamic: Standard dynamic routing by agreement
+    - uniform: Equal routing weights (baseline)
+    - random: Random routing weights (baseline)
+    - top_k: Route only to top-k most similar capsules
+    - sparse: Threshold-based sparse routing
 
 Example:
     >>> model = CapsuleNetwork(in_channels=1, num_classes=10, routing_strategy='dynamic')
@@ -50,7 +50,7 @@ def squash(x: Tensor, dim: int = -1, eps: float = 1e-8) -> Tensor:
 
     Returns:
         Squashed tensor with the same shape as input, where vector lengths
-        represent existence probabilities (in range [0, 1)).
+        lie in [0, 1).
     """
     squared_norm = (x * x).sum(dim=dim, keepdim=True)
     scale = squared_norm / (1.0 + squared_norm)
@@ -85,7 +85,7 @@ class PrimaryCapsules(nn.Module):
         capsule_dim: int = 8,
     ) -> None:
         """
-        Initialize the Primary Capsules layer.
+        Initialise the Primary Capsules layer.
 
         Args:
             in_channels: Number of input channels from previous conv layer.
@@ -153,7 +153,7 @@ class RoutingStrategy(nn.Module):
         temperature: float = 1.0,
     ) -> None:
         """
-        Initialize the routing strategy.
+        Initialise the routing strategy.
 
         Args:
             num_input_caps: Number of input capsules.
@@ -161,7 +161,7 @@ class RoutingStrategy(nn.Module):
             num_output_caps: Number of output capsules.
             output_dim: Dimension of each output capsule.
             routing_iters: Number of routing iterations.
-            temperature: Temperature for softmax normalization.
+            temperature: Temperature for softmax normalisation.
         """
         super().__init__()
         self.num_input_caps = num_input_caps
@@ -171,7 +171,7 @@ class RoutingStrategy(nn.Module):
         self.routing_iters = routing_iters
         self.temperature = temperature
 
-        # Initialize transformation weights with small random values
+        # Initialise transformation weights with small random values
         weight = torch.randn(1, num_output_caps, num_input_caps, output_dim, input_dim) * 0.01
         self.W = nn.Parameter(weight)
 
@@ -204,7 +204,7 @@ class DynamicRouting(RoutingStrategy):
 
     Algorithm:
         1. Compute predictions u_hat = W @ u for all input-output pairs
-        2. Initialize logits b = 0
+        2. Initialise logits b = 0
         3. For each iteration:
            a. Compute coupling coefficients c = softmax(b/T) over outputs
            b. Compute weighted sum s = Σ(c * u_hat)
@@ -231,7 +231,7 @@ class DynamicRouting(RoutingStrategy):
         W = self.W.expand(batch_size, -1, -1, -1, -1)
         u_hat = torch.matmul(W, u).squeeze(-1)
 
-        # Initialize routing logits to zero
+        # Initialise routing logits to zero
         b = u.new_zeros(batch_size, self.num_output_caps, self.num_input_caps)
 
         routing_history: List[Dict[str, Any]] = []
@@ -315,7 +315,7 @@ class RandomRouting(RoutingStrategy):
     """
     Random Routing (Baseline).
 
-    Assigns random coupling coefficients, normalized via softmax.
+    Assigns random coupling coefficients, normalised via softmax.
     Serves as a baseline to show that learned routing is essential.
     """
 
@@ -323,7 +323,7 @@ class RandomRouting(RoutingStrategy):
         self, u: Tensor
     ) -> Tuple[Tensor, Tensor, Tensor, List[Dict[str, Any]]]:
         """
-        Apply random routing (random weights normalized by softmax).
+        Apply random routing (random weights normalised by softmax).
 
         Args:
             u: Input capsule vectors [batch, num_input_caps, input_dim].
@@ -338,7 +338,7 @@ class RandomRouting(RoutingStrategy):
         W = self.W.expand(batch_size, -1, -1, -1, -1)
         u_hat = torch.matmul(W, u).squeeze(-1)
 
-        # Random coupling coefficients, normalized via softmax
+        # Random coupling coefficients, normalised via softmax
         random_logits = torch.rand_like(u_hat[:, :, :, 0])
         c = F.softmax(random_logits, dim=1)
 
@@ -384,7 +384,7 @@ class TopKRouting(RoutingStrategy):
         k_ratio: float = 0.25,
     ) -> None:
         """
-        Initialize Top-K Routing.
+        Initialise Top-K Routing.
 
         Args:
             num_input_caps: Number of input capsules.
@@ -474,7 +474,7 @@ class SparseRouting(RoutingStrategy):
         sparsity_threshold: float = 0.7,
     ) -> None:
         """
-        Initialize Sparse Routing.
+        Initialise Sparse Routing.
 
         Args:
             num_input_caps: Number of input capsules.
@@ -517,7 +517,7 @@ class SparseRouting(RoutingStrategy):
         threshold = torch.quantile(similarities.flatten(), self.sparsity_threshold)
         c = (similarities > threshold).float()
 
-        # Normalize: each primary capsule's coefficients sum to 1
+        # Normalise: each primary capsule's coefficients sum to 1
         c_sum = c.sum(dim=1, keepdim=True)
         # For capsules with no connections above threshold, use softmax fallback
         c = torch.where(c_sum > 0, c / c_sum, F.softmax(similarities, dim=1))
@@ -568,7 +568,7 @@ class DigitCapsules(nn.Module):
         **routing_kwargs: Any,
     ) -> None:
         """
-        Initialize the Digit Capsules layer.
+        Initialise the Digit Capsules layer.
 
         Args:
             num_input_caps: Number of input capsules.
@@ -604,7 +604,7 @@ class DigitCapsules(nn.Module):
             Configured routing module instance.
 
         Raises:
-            ValueError: If strategy name is not recognized.
+            ValueError: If strategy name is not recognised.
         """
         base_args = (
             self.num_input_caps,
@@ -649,7 +649,7 @@ class CapsuleNetwork(nn.Module):
     Complete Capsule Network for image classification.
 
     Implements the full CapsNet architecture with configurable routing strategy,
-    including the reconstruction decoder for regularization.
+    including the reconstruction decoder for regularisation.
 
     Architecture:
         Conv1: 256 filters, 9×9, stride 1 → ReLU
@@ -657,8 +657,8 @@ class CapsuleNetwork(nn.Module):
         Digit Capsules: 10 capsules × 16D vectors (one per class)
         Decoder: 3-layer MLP for reconstruction (160 → 512 → 1024 → H×W×C)
 
-    The length of each digit capsule vector represents the probability that
-    the corresponding class is present in the input.
+    The length of each digit capsule vector is the score of the corresponding
+    class; the predicted class is the one with the longest capsule.
 
     Attributes:
         img_width: Input image width.
@@ -684,10 +684,10 @@ class CapsuleNetwork(nn.Module):
         **routing_kwargs: Any,
     ) -> None:
         """
-        Initialize the Capsule Network.
+        Initialise the Capsule Network.
 
         Args:
-            in_channels: Number of input image channels (1 for grayscale, 3 for RGB).
+            in_channels: Number of input image channels (1 for greyscale, 3 for RGB).
             num_classes: Number of output classes.
             routing_iters: Number of dynamic routing iterations.
             routing_strategy: Routing algorithm to use.
@@ -733,7 +733,7 @@ class CapsuleNetwork(nn.Module):
 
         self.num_classes = num_classes
 
-        # Reconstruction decoder for regularization
+        # Reconstruction decoder for regularisation
         self.decoder = nn.Sequential(
             nn.Linear(16 * num_classes, 512),
             nn.ReLU(inplace=True),
@@ -809,7 +809,7 @@ def capsule_loss(y_true: Tensor, v: Tensor) -> Tensor:
     """
     Compute the margin loss for capsule networks.
 
-    The margin loss penalizes:
+    The margin loss penalises:
     - False negatives: When a class is present but its capsule is short
     - False positives: When a class is absent but its capsule is long
 
@@ -829,10 +829,10 @@ def capsule_loss(y_true: Tensor, v: Tensor) -> Tensor:
 
     lengths = torch.norm(v, dim=-1)
 
-    # Loss for present classes: penalize if length < m+
+    # Loss for present classes: penalise if length < m+
     present_loss = y_true * F.relu(m_plus - lengths) ** 2
 
-    # Loss for absent classes: penalize if length > m-
+    # Loss for absent classes: penalise if length > m-
     absent_loss = lambda_weight * (1.0 - y_true) * F.relu(lengths - m_minus) ** 2
 
     # Sum over classes, mean over batch
@@ -841,7 +841,7 @@ def capsule_loss(y_true: Tensor, v: Tensor) -> Tensor:
 
 def reconstruction_loss(images: Tensor, reconstructions: Tensor) -> Tensor:
     """
-    Compute the reconstruction loss (MSE) for regularization.
+    Compute the reconstruction loss (MSE) for regularisation.
 
     The reconstruction loss encourages the capsule network to preserve
     all information about the input needed for reconstruction.

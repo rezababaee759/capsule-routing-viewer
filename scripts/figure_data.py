@@ -57,7 +57,7 @@ def main():
         for i in main_idx[:, :P.FIG_MAGNITUDE_PER_CLASS].ravel():
             x = ds[int(i)][0].unsqueeze(0).to(device)
             r = AT.explain(model, x)
-            top = np.argsort(-r["exact"])[:int(np.ceil(P.TOP_SET_FRAC * len(r["exact"])))]
+            top = np.argsort(-r["exact"], kind="stable")[:int(np.ceil(P.TOP_SET_FRAC * len(r["exact"])))]
             for m in mag:
                 mag[m].append(r[m][top])
         # case studies from the stored fidelity records (rule-based)
@@ -81,7 +81,7 @@ def main():
             x, label = ds[int(i)]
             r = AT.explain(model, x.unsqueeze(0).to(device))
             k = int(np.ceil(P.TOPK_FRACS[0] * len(r["exact"])))
-            top_ex, top_ty = np.argsort(-r["exact"])[:k], np.argsort(-r["taylor"])[:k]
+            top_ex, top_ty = np.argsort(-r["exact"], kind="stable")[:k], np.argsort(-r["taylor"], kind="stable")[:k]
             i1 = int(top_ex[0])
             case_metrics[name] = {"idx": int(i), "label": int(label), "pred": int(r["pred"]), "phi": r["phi"],
                                   "p1": len(set(top_ex) & set(top_ty)) / k,

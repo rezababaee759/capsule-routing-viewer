@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-EQ1 / EQ3 / EQ4: per-image fidelity of every attribution method against exact
-ablation, group-deletion behaviour, and routing-behaviour measures.
+Per-image fidelity of every attribution method against exact ablation, group-deletion
+behaviour, and routing-behaviour measures.
 
     python experiments/run_fidelity.py --dataset mnist --variant seed42 --set main
     python experiments/run_fidelity.py --dataset cifar10 --set misclassified   # reference run
@@ -23,7 +23,7 @@ from common import (RESULTS, main_set, md5, misclassified_set, pilot_indices, pr
 from explorer import analysis as A                                        # noqa: E402
 from explorer import attribution as AT                                    # noqa: E402
 from explorer import protocol as P                                        # noqa: E402
-from explorer.registry import DATASETS, MODELS                            # noqa: E402
+from explorer.registry import DATASETS                                    # noqa: E402
 
 
 def topk(scores, frac):
@@ -81,7 +81,7 @@ def curve_summary(ks, y, N):
 
 
 def routing_behaviour(model, u, j, top):
-    """Per routing iteration: mean normalized entropy (all capsules and the exact top 1%),
+    """Per routing iteration: mean normalised entropy (all capsules and the exact top 1%),
     consensus = fraction of capsules whose coupling to ĵ is STRICTLY the largest
     (ties at uniform count as no preference), and ‖v_ĵ‖."""
     with torch.no_grad():
