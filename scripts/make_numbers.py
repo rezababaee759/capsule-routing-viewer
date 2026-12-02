@@ -1611,6 +1611,12 @@ def text_checks():
     assert low["fashionmnist"] == min(low.values()) and N["add.fashionmnist.rise.above.seedmin"]["value"] == min(
         N[f"add.{ds}.rise.above.seedmin"]["value"] for ds in P.DATASETS), \
         "the text says: the share with a rise, lowered by a larger tolerance, is lowest on Fashion-MNIST"
+    share = {(ds, pt): abs(N[f"add.{ds}.{pt}.R"]["value"]) / abs(N[f"add.{ds}.{pt}.IR"]["value"] - N[f"add.{ds}.{pt}.IF"]["value"])
+             for ds in P.DATASETS for pt in ("b1", "b2", "b5", "b10", "kmin", "kplus")}
+    assert all(share["cifar10", pt] <= 0.1 for pt in ("b1", "b2", "b5", "b10", "kmin", "kplus")) and all(
+        share["fashionmnist", pt] < 0.5 for pt in ("b5", "b10", "kmin", "kplus")) and all(
+        share["mnist", pt] >= 0.5 for pt in ("b1", "b2", "b5", "b10")), \
+        "the text says: R against the gap between I_R and I_F: at most a tenth on CIFAR-10, below half on Fashion-MNIST, at least half on MNIST"
     for ds in ("mnist", "cifar10"):
         assert N[f"add.{ds}.rise.count"]["value"] == N[f"add.{ds}.n"]["value"], f"the text says: a rise on all {ds} images"
     cos = {ds: (N[f"add.{ds}.kplus.cosfrozen.seedmin"]["value"], N[f"add.{ds}.kplus.cosfrozen.seedmax"]["value"])
