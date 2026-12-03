@@ -146,43 +146,6 @@ def fig_routing_dynamics():
     save(fig, "fig_routing_dynamics")
 
 
-# =========================================================================== decision support
-def fig_decision_support():
-    fig, axes = plt.subplots(1, 2, figsize=(FULL, 2.3), sharey=True)
-    specs = [("routing_share", "relative size of the routing term in $\\partial\\varphi/\\partial u$", BLUE),
-             ("concentration_top1", f"share of positive effect held by the top-{TOP_A}", TEAL)]
-    rng = np.random.default_rng(0)
-    for ax, (key, lab, col) in zip(axes, specs):
-        for k, ds in enumerate(DS[::-1]):
-            v = np.array([q[key] for q in records(ds)])
-            yy = k + rng.uniform(-0.22, 0.22, len(v))
-            ax.scatter(v, yy, s=3, color=col, alpha=0.28, lw=0, zorder=2)
-            q1, med, q3 = np.quantile(v, [0.25, 0.5, 0.75])
-            ax.plot([q1, q3], [k, k], color=INK, lw=3.2, solid_capstyle="butt", zorder=3, alpha=0.85)
-            ax.scatter([med], [k], s=34, color="white", edgecolor=INK, lw=1.2, zorder=4)
-            per = SUMMARY["robustness"][ds][key]["per_checkpoint_median"]
-            seeds = list(per.values())
-            ax.scatter(seeds, [k + 0.36] * len(seeds), marker="v", s=14,
-                       color=INK2, zorder=4, lw=0)
-            ax.text(med, k - 0.42, f"{med:.2f}", ha="center", va="top", fontsize=6.8, color=INK)
-        ax.set_xlim(0, 1)
-        ax.set_xlabel(lab)
-        ax.grid(axis="y", visible=False)
-    axes[0].set_yticks(range(3))
-    axes[0].set_yticklabels([DATASET_TITLE[d] for d in DS[::-1]])
-    axes[0].tick_params(axis="y", length=0)
-    axes[0].set_ylim(-0.7, 2.6)
-    handles = [Line2D([], [], marker="o", color=INK2, lw=0, markersize=2, alpha=0.6, label="one image"),
-               Line2D([], [], color=INK, lw=3, label="interquartile range"),
-               Line2D([], [], marker="o", markerfacecolor="white", markeredgecolor=INK, lw=0, label="median"),
-               Line2D([], [], marker="v", color=INK2, lw=0, markersize=4, label="median of each run")]
-    fig.legend(handles=handles, loc="upper center", ncol=4, bbox_to_anchor=(0.55, 1.12))
-    fig.tight_layout(w_pad=1.5)
-    panel_label(axes[0], "a", x=-0.2, y=0.98)
-    panel_label(axes[1], "b", x=-0.04, y=0.98)
-    save(fig, "fig_decision_support")
-
-
 # =========================================================================== deletion
 def fig_deletion():
     fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.55), sharey=True)
@@ -574,7 +537,7 @@ def fig_sanity():
     save(fig, "fig_sanity")
 
 
-FIGS = {"fidelity": fig_fidelity, "routing": fig_routing_dynamics, "support": fig_decision_support,
+FIGS = {"fidelity": fig_fidelity, "routing": fig_routing_dynamics,
         "deletion": fig_deletion, "additivity": fig_additivity, "outcomes": fig_outcomes, "aggregation": fig_aggregation, "gates": fig_gates, "magnitude": fig_magnitude, "cost": fig_cost, "sanity": fig_sanity}
 
 if __name__ == "__main__":
