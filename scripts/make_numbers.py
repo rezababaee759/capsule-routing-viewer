@@ -709,7 +709,7 @@ def sanity_numbers():
 
     def span(key, vals, f, src, path):
         lo, hi = min(vals), max(vals)
-        text = f(lo) if f(lo) == f(hi) else f(lo).replace("\\%", "") + "\\text{--}" + f(hi)
+        text = f(lo) if f(lo) == f(hi) else f(lo) + "\\text{--}" + f(hi)
         put(key + ".range", [lo, hi], text, src, f"range over the three runs of {path}")
 
     def mean_overlap(recs, st, block):
@@ -765,7 +765,7 @@ def sanity_numbers():
             path = f"mean over records of stages/*/{what}/overlap/exact, range over the three runs and the stages"
             if short == "fixed":
                 put(f"san.{ds}.overlap.{short}.max", hi, pct(hi), src, path)
-            put(f"san.{ds}.overlap.{short}.range", [lo, hi], pct(lo).replace("\\%", "") + "\\text{--}" + pct(hi), src, path)
+            put(f"san.{ds}.overlap.{short}.range", [lo, hi], pct(lo) + "\\text{--}" + pct(hi), src, path)
         lengths = [x for v in P.SEED_VARIANTS for r in R[v] for st in stages for x in r["stages"][st]["lengths"]]
         for end, x in (("min", min(lengths)), ("max", max(lengths))):
             put(f"san.{ds}.lengths.{end}", x, dec(x, 2), src,
