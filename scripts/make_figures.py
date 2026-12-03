@@ -170,8 +170,8 @@ def fig_deletion():
         part = kk < N
         i_min = int(np.argmin(ex[part]))
         i_max = i_min + int(np.argmax(ex[part][i_min:]))
-        ax.annotate("minimum", xy=(kk[i_min], ex[i_min]), xytext=(kk[i_min] * 0.18, 0.06),
-                    fontsize=7, color=INK2, arrowprops=dict(arrowstyle="->", color=INK2, lw=0.6))
+        ax.annotate("minimum", xy=(kk[i_min], ex[i_min]), xytext=(kk[i_min] * 0.3, 0.03), ha="right", va="bottom",
+                    fontsize=7, color=INK, zorder=6, arrowprops=dict(arrowstyle="->", color=INK, lw=0.8))
         ax.annotate("", xy=(kk[i_max], ex[i_max]), xytext=(kk[i_max], ex[i_min]),
                     arrowprops=dict(arrowstyle="->", color=RED, lw=1.0))
         # the rebound label sits in a band above the curves, joined to the arrow by a leader
@@ -483,9 +483,9 @@ def fig_cost():
             ax.scatter([g], [yy], s=24, color=col, zorder=3, lw=0)
             ax.scatter([cpu], [yy], s=24, facecolor="white", edgecolor=col, lw=1.2, zorder=3)
             if label == "cpu":
-                ax.text(max(g, cpu) * 1.7, yy, f"CPU {show(cpu)}", va="center", fontsize=6.4, color=INK2)
+                ax.text(max(g, cpu) * 2.2, yy, f"CPU {show(cpu)}", va="center", fontsize=6.4, color=INK2)
             elif label == "both":
-                ax.text(min(g, cpu) / 1.7, yy, f"GPU {show(g)}, CPU {show(cpu)}", va="center", ha="right",
+                ax.text(min(g, cpu) / 2.2, yy, f"GPU {show(g)}, CPU {show(cpu)}", va="center", ha="right",
                         fontsize=6.4, color=INK2)
         ax.set_xscale("log"); ax.set_xlim(0.1, 6e5)
         ax.set_xticks([1, 10, 100, 1e3, 1e4, 1e5]); ax.set_xticklabels(["1", "10", "100", "1k", "10k", "100k"])
@@ -493,8 +493,8 @@ def fig_cost():
         ax.set_title(DATASET_TITLE[ds], pad=4)
         if c == 1:
             ax.set_xlabel("time for one test image in ms (medians, log scale)")
-    axes[0].text(0.13, 5.62, "repeated timing of one image", fontsize=6.2, color=MUTED, va="center")
-    axes[0].text(0.13, 1.92, f"inside the tool, {n_images} images", fontsize=6.2, color=MUTED, va="center")
+    axes[0].text(0.13, 5.62, "repeated timing of one image", fontsize=6.4, color=INK2, va="center")
+    axes[0].text(0.13, 1.92, f"inside the tool, {n_images} images", fontsize=6.4, color=INK2, va="center")
     axes[0].set_yticks([r[2] for r in rows]); axes[0].set_yticklabels([r[0] for r in rows])
     axes[0].set_ylim(-0.3, 6.0)
     handles = [Line2D([], [], marker="o", color=INK2, lw=0, label=f"GPU ({gpu})"),

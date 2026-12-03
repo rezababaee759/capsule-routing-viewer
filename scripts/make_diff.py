@@ -9,15 +9,21 @@ submitted text to a label that the revision no longer has, and a citation of a w
 revision no longer cites, are replaced by the number they printed in the submitted
 manuscript. latexdiff then marks added text (underlined, blue) and deleted text (struck
 through, red), in the body and in the title, authors, addresses, abstract and keywords of the
-preamble. Each table is compared with the table of the other version that shares a label with
-it, cell by cell where its columns are unchanged; a table whose columns changed is shown
-deleted and then added, and so is a table that is new, gone or moved. A table shown deleted
-keeps its submitted number, marked "(submitted)". Long formulas and URLs in marked text are
+preamble. The name of the tool is written out in both versions, so that text which names it
+by its macro in one version and in words in the other is not marked as changed. A heading
+shown deleted keeps its submitted number, struck through with it. Each table is compared
+with the table of the other version that shares a label with it, cell by cell where its
+columns are unchanged; a table whose columns changed is shown deleted and then added, and so
+is a table that is new, gone or moved. A table shown deleted keeps its submitted number,
+marked "(submitted)", and so do the struck caption of a figure that was removed or moved and
+a reference to a table or figure that the revision no longer has. A table that the marks
+make wider than the page is scaled down to it. Long formulas and URLs in marked text are
 only coloured, as underlining or striking them through would keep them from breaking across
-lines. The bibliography is that of the revised manuscript, so every citation prints the
-revision's number, with each entry marked against the submitted entry of the same key and
-the entries the revision dropped shown deleted after it. The result is built next to the
-revised manuscript, whose figures it uses.
+lines, and a space separates a deleted one from the text added right after it. The
+bibliography is that of the revised manuscript, so every citation prints the revision's
+number, with each entry marked against the submitted entry of the same key and the entries
+the revision dropped shown deleted after it. The result is built next to the revised
+manuscript, whose figures it uses.
 
     python scripts/make_diff.py
 
@@ -48,6 +54,7 @@ TEXTCMD = re.compile(r"text(?:rm|it|bf|sf|tt|up|sl|sc|normal)?|mbox|hbox|interte
 TOKEN = re.compile(r"\\\\|\\[%$&#_{}]|%[^\n]*|\\V\{(?P<key>[^}]*)\}|\$\$?|\\[][()]"
                    r"|\\(?P<be>begin|end)\{(?P<env>[^}]*)\}|\\(?P<cmd>[A-Za-z@]+)\*?(?P<arg>\s*\{)?|[{}]")
 TABLE = re.compile(r"^\\begin\{table\}.*?^\\end\{table\}", re.S | re.M)
+FIGURE = re.compile(r"^\\begin\{figure\}.*?^\\end\{figure\}", re.S | re.M)
 LONG = 20   # glyphs of a formula above which underlining or striking it would keep it from breaking
 
 
@@ -111,8 +118,9 @@ def expand(tex, printed_values):
 
 def source(version):
     """The manuscript of a version with every \\V{key} replaced by its printed value."""
-    return expand((PAPER / version / "manuscript.tex").read_text(),
-                  values(PAPER / version / "generated" / "numbers.tex"))
+    tex = (PAPER / version / "manuscript.tex").read_text()
+    name = re.search(r"\\newcommand\{\\tool\}\{([^}]*)\}", tex).group(1)
+    return expand(tex.replace("\\tool{}", name), values(PAPER / version / "generated" / "numbers.tex"))
 
 
 def built(version, tmp):
@@ -132,20 +140,21 @@ def labels(tex):
 
 def resolve(old, new, numbers):
     """old with each reference to a label that new does not define replaced by its number; the
-    number of a table that keeps none of its labels, and so is shown deleted, is marked as that
-    of the submitted version."""
+    number of a table or figure that keeps none of its labels, and so is shown deleted, is
+    marked as that of the submitted version."""
     kept = set(labels(new))
-    gone = {label for table in TABLE.findall(old) if not kept & set(labels(table))
-            for label in labels(table)}
+    gone = {label for float_ in TABLE.findall(old) + FIGURE.findall(old) if not kept & set(labels(float_))
+            for label in labels(float_)}
 
     def number(m):
         if m.group(2) in kept:
             return m.group()
         if m.group(2) not in numbers:
             sys.exit(f"submitted: no number for label {m.group(2)}")
-        printed = numbers[m.group(2)] + (" (submitted)" if m.group(2) in gone else "")
+        panel = m.group(3) or ""
+        printed = numbers[m.group(2)] + panel + (" (submitted)" if m.group(2) in gone else "")
         return f"({printed})" if m.group(1) else printed
-    return re.sub(r"\\(eq)?ref\{([^}]*)\}", number, old)
+    return re.sub(r"\\(eq)?ref\{([^}]*)\}([a-z](?![A-Za-z]))?", number, old)
 
 
 def cite(old, keys, cited):
@@ -308,9 +317,47 @@ def unboxed(diff):
         for a, b, plain in pieces + [(len(arg), len(arg), "")]:
             out.append(command + arg[at:a] + "}" if arg[at:a].strip() else arg[at:a])
             out.append("{\\protect\\color{%s}%s}" % (colour, plain) if plain else "")
+            if plain and colour == "red" and not arg[b:].strip() and \
+                    re.match(r"\\DIFdelend(?:FL)? *\\DIFaddbegin", diff[end + 1:]):
+                out.append("\\ ")
             at = b
         last = end + 1
     return "".join(out) + diff[last:]
+
+
+def headings(diff, toc):
+    """diff with each heading shown deleted numbered as in the submitted version, whose table of
+    contents is toc, the number struck through with the title."""
+    number = {title: n for n, title in toc}
+
+    def numbered(m):
+        if m.group(2) not in number:
+            return m.group()
+        return "\\%s*{\\DIFdel{%s. %s}}" % (m.group(1), number[m.group(2)], m.group(2))
+    return re.sub(r"\\((?:sub)*section)\{\\DIFdel\{([^{}]*)\}\}\n%DIFAUXCMD\n\\addtocounter\{\1\}\{-1\}%DIFAUXCMD",
+                  numbered, diff)
+
+
+def captions(diff, numbers):
+    """diff with the struck caption of each figure shown deleted numbered as in the submitted
+    version and marked as that."""
+    def numbered(m):
+        label = re.search(r"%DIFDELCMD < \\label\{(fig:[^}]*)\}", m.group(2))
+        if not label or label.group(1) not in numbers:
+            return m.group()
+        return m.group(1) + "\\DIFdelFL{Figure %s (submitted).} " % numbers[label.group(1)] + m.group(2)
+    return re.sub(r"(%DIFDELCMD < \\caption\{%\n\{%DIFAUXCMD\n)((?:(?!\\caption)(?!\n\}\n).)*?%DIFDELCMD < \\label\{[^}]*\})",
+                  numbered, diff, flags=re.S)
+
+
+def fitted(diff):
+    """diff with each tabular of a table scaled down to the line width where the marks make it
+    wider."""
+    def fit(table):
+        return re.sub(r"(\\begin\{tabular\}.*?\\end\{tabular\})",
+                      r"\\begin{adjustbox}{max width=\\linewidth}\1\\end{adjustbox}", table.group(), flags=re.S)
+    diff = re.sub(r"\\begin\{table\}.*?\\end\{table\}", fit, diff, flags=re.S)
+    return diff.replace("\\begin{document}", "\\usepackage{adjustbox}\n\\begin{document}", 1)
 
 
 def entries(bbl):
@@ -340,7 +387,7 @@ def bibliography(old_bbl, new_bbl, cited, tmp):
     return "".join(out) + "\\end{thebibliography}\n"
 
 
-def mark(old, new, numbers, references, tmp):
+def mark(old, new, numbers, toc, references, tmp):
     """The marked document: new with the changes from old, and references as its bibliography."""
     old, new, old_tables, new_tables = split_tables(old, new)
     diff = latexdiff(old, new, tmp)
@@ -351,7 +398,8 @@ def mark(old, new, numbers, references, tmp):
             start, end = argument(diff, command)
             diff = diff[:start] + marked_text(before, after, tmp) + diff[end:]
     diff = re.sub(r"^\\bibliography\{[^}]*\}", lambda m: references, diff, flags=re.M)
-    return unboxed(place_tables(diff, old_tables, new_tables, numbers, tmp))
+    diff = captions(headings(diff, toc), numbers)
+    return fitted(unboxed(place_tables(diff, old_tables, new_tables, numbers, tmp)))
 
 
 def build(tex):
@@ -374,11 +422,12 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         (old_aux, old_bbl), (_, new_bbl) = built("submitted", tmp), built("revision", tmp)
         numbers = dict(re.findall(r"\\newlabel\{([^}]*)\}\{\{([^{}]*)\}", old_aux))
+        toc = re.findall(r"\\contentsline \{(?:sub)*section\}\{\\numberline \{([^}]*)\}([^{}]*)\}", old_aux)
         cited = {key: (number, author) for key, number, author in
                  re.findall(r"\\bibcite\{([^}]*)\}\{\{(\d+)\}\{[^{}]*\}\{\{([^{}]*)\}\}", old_aux)}
         old = cite(resolve(old, new, numbers), list(entries(new_bbl)), cited)
         references = bibliography(old_bbl, new_bbl, cited, tmp)
-        OUT.write_text(mark(old, new, numbers, references, tmp))
+        OUT.write_text(mark(old, new, numbers, toc, references, tmp))
     problems = build(OUT)
     if problems or not OUT.with_suffix(".pdf").exists():
         sys.exit(f"{OUT.with_suffix('.pdf')} not built cleanly: {problems[:5]}")
