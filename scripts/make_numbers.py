@@ -1401,6 +1401,8 @@ def direction_numbers(S):
     assert far["cifar10"][0] == min(x[0] for x in far.values()) and far["mnist"][1] == max(x[1] for x in far.values()) \
         and far["cifar10"][1] < far["fashionmnist"][0] <= far["fashionmnist"][1] < far["mnist"][0], \
         "the text says: the share is smallest on CIFAR-10 and largest on MNIST, on every run"
+    assert NUMBERS["mag.fashionmnist.ratio.q05.seedmin"]["value"] > 0.95 and NUMBERS["mag.fashionmnist.taylor.slope.seedmin"]["value"] < 1, \
+        "the text says: on Fashion-MNIST the fifth percentile is close to one, and a slope below one occurs"
     v = min(a["length_at_pre_kmin"]["min"] for a in every.values())
     put("add.kmin.len.low.all", v, down(v), src, "smallest length_at_pre_kmin/min over the nine runs, rounded down")
     assert v <= min(lengths), "the text says: the shortest capsule at any point read on any run"
@@ -1716,6 +1718,7 @@ def text_checks():
         assert a("proj.risek") < 1e-9 and a("proj.risek.above") <= val("agg.cifar10.proj.risek.above") < 0.05, \
             "the text says: the projection only falls up to k+"
         assert a("sum.rebound") < a("fixed.rebound"), "the text says: the squash enlarges the rebound relative to the intact value"
+        assert a("sum.norm.atk") > 3 * a("sum.norm.min"), "the text says: at k+ the sum is much longer than at its minimum"
         assert a("uniform.rebound.above") == 1 and a("one.rebound.above") == 1, "the text says: a rebound on every image without routing"
         assert a("uniform.intact") < a("one.intact") < a("routed.intact"), "the text says: shorter without routing"
         assert a("uniform.rebound") > a("routed.rebound"), "the text says: larger relative to the shorter intact capsule"
