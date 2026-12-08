@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuilds every artifact from the CapsNet checkpoints (models/) and the datasets (data/).
 #   ./reproduce.sh            everything
-#   ./reproduce.sh <stage>    one of: datasets tests experiments summary figures captures
+#   ./reproduce.sh <stage>    one of: datasets tests experiments summary figures captures numbers
 # Order matters: each stage reads the previous stages' outputs.
 # The checkpoints are downloaded separately (README.md); training/train.py retrains them
 # and is not part of this pipeline.
@@ -72,6 +72,7 @@ captures()     {
   sleep 4
   (cd scripts && $PY capture_app.py mnist && $PY compose_app_figures.py)
 }
+numbers()      { inputs; $PY scripts/make_numbers.py; }
 
-if [ $# -eq 0 ]; then datasets; tests; experiments; summary; figures; captures
+if [ $# -eq 0 ]; then datasets; tests; experiments; summary; figures; captures; numbers
 else "$@"; fi

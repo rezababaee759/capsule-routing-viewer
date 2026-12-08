@@ -9,9 +9,10 @@ Routing Explorer, an interactive view of the routing state of a single predictio
 - `capsnet_routing_explorer.py`: the Routing Explorer (Streamlit app).
 - `experiments/`: the experiments and their protocol (`experiments/PROTOCOL.md`).
 - `results/`: the result files behind every reported number and figure.
-- `scripts/`: the figures.
+- `scripts/`: the figures and the numbers printed in the manuscript.
 - `tests/`: tests of the attribution engine and the statistics.
 - `paper/minor_revision/figures/`: the figures.
+- `paper/minor_revision/generated/`: every number printed in the manuscript, with the file it comes from.
 - `training/train.py`: the training script of the checkpoints.
 - `reproduce.sh`: the pipeline, stage by stage.
 
@@ -113,8 +114,9 @@ Each stage reads the outputs of the stages before it.
 | `summary` | statistics over the experiment files | `results/summary.json`, `results/summary_margin.json`, `results/summary_outcomes.json`, `results/summary_aggregation.json` |
 | `figures` | result figures and case studies | `results/cache`, `paper/minor_revision/figures` |
 | `captures` | screenshots of the routing scene | `paper/minor_revision/figures` |
+| `numbers` | every number printed in the manuscript, with its source | `paper/minor_revision/generated` |
 
-Every stage from `tests` to `captures` first checks that the datasets and the nine checkpoints are
+Every stage from `tests` to `numbers` first checks that the datasets and the nine checkpoints are
 present. If a checkpoint differs from `models.md5`, the stage names it in a warning and
 continues, so that retrained weights can be used.
 
