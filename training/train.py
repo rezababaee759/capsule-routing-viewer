@@ -3,8 +3,8 @@ Trains the capsule network of one dataset with dynamic routing.
 
     python training/train.py --dataset mnist --seed 42 --out retrained/
 
-The test split is evaluated after every epoch, and the weights of the epoch with the
-highest test accuracy are saved as capsule_<dataset>_dynamic_seed<seed>.pt, the file name
+The test split is evaluated after every epoch, and the weights of the first epoch that
+reaches the highest test accuracy are saved as capsule_<dataset>_dynamic_seed<seed>.pt, the file name
 that explorer/registry.py loads from models/ (the default output folder). The script does
 not start if that file already exists.
 """

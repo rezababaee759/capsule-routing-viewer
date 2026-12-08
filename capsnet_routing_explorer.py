@@ -3,8 +3,8 @@
 Routing Explorer
 
 A full-page, 3Blue1Brown-styled tour of dynamic routing-by-agreement in trained
-CapsNets (MNIST, Fashion-MNIST, CIFAR-10), with live gradient-based capsule
-attribution validated against exact ablation. The 3D routing cube is the
+CapsNets (MNIST, Fashion-MNIST, CIFAR-10), with gradient-based capsule
+attribution shown beside exact ablation. The 3D routing cube is the
 centrepiece; five chapters below it explain what the cube shows.
 
 Run from this folder:  streamlit run capsnet_routing_explorer.py

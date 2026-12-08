@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuilds every artifact from the CapsNet checkpoints (models/) and the datasets (data/).
 #   ./reproduce.sh            everything
-#   ./reproduce.sh <stage>    one of: datasets tests experiments summary figures captures numbers paper diff
+#   ./reproduce.sh <stage>    one of: datasets tests experiments summary figures captures
 # Order matters: each stage reads the previous stages' outputs.
 # The checkpoints are downloaded separately (README.md); training/train.py retrains them
 # and is not part of this pipeline.
@@ -53,6 +53,7 @@ experiments()  {
     for v in $VARIANTS; do $PY experiments/run_cosine.py --dataset "$d" --variant "$v"; done
   done
   $PY experiments/run_cost.py          # timing: run on an otherwise idle machine
+  $PY experiments/run_cost.py --browser   # the served app in a headless Chrome
 }
 summary()      { inputs; $PY experiments/summarize.py; }
 figures()      {
@@ -61,7 +62,7 @@ figures()      {
   (cd scripts && $PY make_figures.py && $PY fig_cases.py)
 }
 captures()     {
-  # Screenshot of the routing scene: headless Chrome loads the scene page that capture_app.py writes.
+  # Screenshots of the routing scene: headless Chrome loads the scene page that capture_app.py writes.
   inputs
   local tmp; tmp=$(mktemp -d)
   google-chrome --headless=new --remote-debugging-port=9333 --remote-allow-origins='*' \
@@ -71,18 +72,6 @@ captures()     {
   sleep 4
   (cd scripts && $PY capture_app.py mnist && $PY compose_app_figures.py)
 }
-numbers()      { inputs; $PY scripts/make_numbers.py; }
-paper()        {
-  # The manuscript sources are not part of the public repository; this stage builds the PDF where they are present.
-  [ -f paper/revision/manuscript.tex ] || { echo "paper: paper/revision/manuscript.tex not present; skipped"; return 0; }
-  $PY scripts/check_paper.py && (cd paper/revision && pdflatex -interaction=nonstopmode manuscript.tex >/dev/null \
-                   && bibtex manuscript >/dev/null && pdflatex -interaction=nonstopmode manuscript.tex >/dev/null \
-                   && pdflatex -interaction=nonstopmode manuscript.tex >/dev/null) && echo "paper/revision/manuscript.pdf built"; }
-diff()         {
-  # The revised manuscript with its changes against the submitted one marked (latexdiff).
-  [ -f paper/submitted/manuscript.tex ] && [ -f paper/revision/manuscript.tex ] \
-    || { echo "diff: manuscript sources not present; skipped"; return 0; }
-  $PY scripts/make_diff.py; }
 
-if [ $# -eq 0 ]; then datasets; tests; experiments; summary; figures; captures; numbers; paper; diff
+if [ $# -eq 0 ]; then datasets; tests; experiments; summary; figures; captures
 else "$@"; fi

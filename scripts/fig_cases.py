@@ -64,8 +64,8 @@ def overlay(ax, img, E, vmax):
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    fig = plt.figure(figsize=(FULL, FULL * 0.74))
-    outer = fig.add_gridspec(3, 3, hspace=0.36, wspace=0.08, left=0.045, right=0.995, top=0.93, bottom=0.06)
+    fig = plt.figure(figsize=(FULL, FULL * 0.78))
+    outer = fig.add_gridspec(3, 3, hspace=0.36, wspace=0.08, left=0.045, right=0.995, top=0.93, bottom=0.115)
     for r, key in enumerate(DATASETS):
         spec = DATASETS[key]
         model = spec.build_model(device)
@@ -83,21 +83,34 @@ def main():
             for k, (E, lab) in enumerate([(Ex, "exact"), (Et, "Taylor")]):
                 ax = fig.add_subplot(inner[0, k])
                 overlay(ax, img, E, vmax)
-                ax.set_title(lab, fontsize=7.2, color=INK2, pad=2)
+                ax.set_title(lab, fontsize=8.0, color=INK2, pad=2)
             ag = AT_agree(res)
             cls = spec.classes
             ok = res["pred"] == label
             txt = (f"{cls[label]} → {cls[res['pred']]}\n"
                    f"$\\varphi$ = {res['phi']:.2f}  ·  top-{100 * P.TOPK_FRACS[0]:g}% recovered {100 * ag:.0f}%")
             fig.text((outer[r, c].get_position(fig).x0 + outer[r, c].get_position(fig).x1) / 2,
-                     outer[r, c].get_position(fig).y0 - 0.008, txt, ha="center", va="top", fontsize=6.8,
+                     outer[r, c].get_position(fig).y0 - 0.008, txt, ha="center", va="top", fontsize=7.8,
                      linespacing=1.35,
                      color=INK if ok else "#c2414b")
             if r == 0:
                 fig.text((outer[r, c].get_position(fig).x0 + outer[r, c].get_position(fig).x1) / 2, 0.985,
-                         title, ha="center", va="top", fontsize=9.5, color=INK)
+                         title, ha="center", va="top", fontsize=10, color=INK)
         fig.text(0.012, (outer[r, 0].get_position(fig).y0 + outer[r, 0].get_position(fig).y1) / 2,
-                 DATASET_TITLE[key], rotation=90, ha="center", va="center", fontsize=9.5, color=INK)
+                 DATASET_TITLE[key], rotation=90, ha="center", va="center", fontsize=10, color=INK)
+    bar = fig.add_axes([0.40, 0.022, 0.20, 0.014])
+    v = np.linspace(0, 1, 256)[None, :]
+    rgba = WARM(v)
+    rgba[..., 3] = v ** 1.1 * 0.9
+    bar.imshow(np.full((1, 256, 3), 0.55), aspect="auto", extent=(0, 1, 0, 1))
+    bar.imshow(rgba, aspect="auto", extent=(0, 1, 0, 1))
+    bar.set_yticks([])
+    bar.set_xticks([])
+    bar.grid(False)
+    for s in bar.spines.values():
+        s.set_visible(False)
+    fig.text(0.39, 0.029, "0", ha="right", va="center", fontsize=8, color=INK2)
+    fig.text(0.61, 0.029, "largest value of the exact projection", ha="left", va="center", fontsize=8, color=INK2)
     save(fig, "fig_cases")
 
 

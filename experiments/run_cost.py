@@ -5,17 +5,22 @@ repetitions; median and IQR in milliseconds, on GPU and on CPU, for each dataset
 reference run. Also the server-side time of the app itself: the unmodified
 capsnet_routing_explorer.py is run through Streamlit's test harness, for the first load of
 a process, for a new image (split into the stages the app runs) and for a rerun after a
-chapter control.
+chapter control. With --browser, the app is served and opened at an image in a headless
+Chrome on the same machine, and the time until the scene is drawn and until the page is
+complete is written to its own file.
 
     python experiments/run_cost.py
+    python experiments/run_cost.py --browser
 """
 
 import argparse
+import contextlib
 import json
 import os
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -226,6 +231,112 @@ def app_bench(key, device, limit):
     return {"first_load_ms": spread(first), "first_load_image": first_image, **out}
 
 
+# Runs in the top document of every page before its own scripts. Times are in ms from the start
+# of the navigation: the scene is drawn two frames after its script has set it up, and the page
+# is complete once the app shows the requested image, has stopped running and holds no element
+# of an earlier run, for COST_BROWSER_IDLE_MS without interruption. The connections the page
+# opens to the server are counted: a page that opens a second one has lost the first, and the
+# app then runs again.
+WATCH = """
+(() => { if (window.top !== window) return;
+  const W = window.__watch = {connections: 0}, want = new URLSearchParams(location.search).get('index');
+  window.WebSocket = new Proxy(window.WebSocket, {construct(t, a) { W.connections++; return new t(...a); }});
+  const iv = setInterval(() => {
+    const now = performance.now(), frame = document.querySelector('iframe');
+    let scene = null;
+    try { scene = frame && frame.contentWindow && frame.contentWindow.__hero ? frame.contentWindow : null; } catch (e) {}
+    if (scene && W.scene_ms === undefined) {
+      W.scene_ms = null;
+      scene.requestAnimationFrame(() => scene.requestAnimationFrame(() => { W.scene_ms = performance.now(); }));
+    }
+    const shown = [...document.querySelectorAll('.chip')].some(e => e.textContent.trim() === 'test index ' + want);
+    const idle = !!W.scene_ms && shown && !document.querySelector('[data-testid="stStatusWidget"]')
+                 && !document.querySelector('[data-stale="true"]');
+    if (!idle) W.idle_since = undefined;
+    else if (W.idle_since === undefined) W.idle_since = now;
+    else if (now - W.idle_since >= %d && W.scene_ms) { W.complete_ms = W.idle_since; clearInterval(iv); }
+  }, 5);
+})();
+"""
+
+
+@contextlib.contextmanager
+def served_app(device):
+    """The unmodified app served by Streamlit on a local port, on the given device; yields its address."""
+    from explorer.browser import free_port
+    env = {k: v for k, v in os.environ.items() if k != "CUBLAS_WORKSPACE_CONFIG"}
+    env["PYTHONPATH"] = os.pathsep.join([str(ROOT), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
+    if device.type == "cpu":
+        env["CUDA_VISIBLE_DEVICES"] = ""
+    port = free_port()
+    proc = subprocess.Popen([sys.executable, "-m", "streamlit", "run", str(APP), "--server.headless", "true",
+                             "--server.port", str(port), "--browser.gatherUsageStats", "false"],
+                            env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(300):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/_stcore/health", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.2)
+        else:
+            raise RuntimeError("the served app did not start")
+        yield f"http://localhost:{port}"
+    finally:
+        proc.terminate()
+        proc.wait(timeout=30)
+
+
+def open_image(tab, address, key, i):
+    """Opens the served app at image i of a dataset; ms from the navigation until the scene is
+    drawn and until the page is complete, and the number of connections the page opened."""
+    tab.cdp("Page.navigate", url=f"{address}/?dataset={key}&index={i}")
+    end = time.monotonic() + P.COST_APP_TIMEOUT_S
+    while time.monotonic() < end:
+        time.sleep(0.25)
+        w = json.loads(tab.js("JSON.stringify(window.__watch || {})") or "{}")
+        if "complete_ms" in w:
+            return w["scene_ms"], w["complete_ms"], w["connections"]
+    raise RuntimeError(f"the page of {key} image {i} did not complete")
+
+
+def browser_bench(limit):
+    """The served app opened at an image in a headless Chrome on this machine, per dataset and
+    device: the warm-up images, then each image of the app runs once."""
+    import tornado
+    from explorer.browser import Tab, chrome
+    devices = [torch.device("cuda")] if torch.cuda.is_available() else []
+    devices.append(torch.device("cpu"))
+    res, info = {}, {}
+    with chrome(window=P.COST_BROWSER_WINDOW) as port:
+        tab = Tab(port, timeout=P.COST_APP_TIMEOUT_S)
+        tab.cdp("Page.enable")
+        tab.cdp("Page.addScriptToEvaluateOnNewDocument", source=WATCH % P.COST_BROWSER_IDLE_MS)
+        info["chrome"] = tab.cdp("Browser.getVersion")["product"]
+        info["tornado"] = tornado.version
+        for key, spec in DATASETS.items():
+            images, warm = app_images(spec)
+            images = images[:limit] if limit else images
+            res[key] = {}
+            for dev in devices:
+                with served_app(dev) as address:
+                    for i in warm:
+                        open_image(tab, address, key, i)
+                    times = [open_image(tab, address, key, i) for i in images]
+                    info["viewport"] = json.loads(tab.js("JSON.stringify([innerWidth, innerHeight])"))
+                    info["webgl_renderer"] = tab.js(
+                        "(() => { const g = document.createElement('canvas').getContext('webgl'),"
+                        " e = g && g.getExtension('WEBGL_debug_renderer_info');"
+                        " return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : null; })()")
+                res[key][dev.type] = {"images": images, "warmup": warm,
+                                      "scene_ms": spread([t[0] for t in times]),
+                                      "complete_ms": spread([t[1] for t in times]),
+                                      "connections": [t[2] for t in times]}
+                print(key, dev.type, "browser", {"scene": res[key][dev.type]["scene_ms"]["median"],
+                                                 "complete": res[key][dev.type]["complete_ms"]["median"]}, flush=True)
+    return res, info
+
+
 def cpu_model():
     for line in Path("/proc/cpuinfo").read_text().splitlines() if Path("/proc/cpuinfo").exists() else []:
         if line.startswith("model name"):
@@ -238,9 +349,24 @@ def main():
     ap.add_argument("--limit", type=int, default=None, help="debug: first n images of the app runs only")
     ap.add_argument("--out", type=Path, default=RESULTS / "cost.json")
     ap.add_argument("--app-worker", choices=list(DATASETS), help=argparse.SUPPRESS)
+    ap.add_argument("--browser", action="store_true",
+                    help="time the served app in a headless Chrome and write cost_browser.json")
     args = ap.parse_args()
     if args.app_worker:
         app_worker(args.app_worker, args.limit)
+        return
+    if args.browser:
+        res, info = browser_bench(args.limit)
+        out = args.out.with_name("cost_browser.json") if args.out == RESULTS / "cost.json" else args.out
+        out.write_text(json.dumps({"provenance": provenance(
+            cpu_threads=torch.get_num_threads(), cpu=cpu_model(), limit=args.limit, browser=info,
+            app={"images": P.COST_IMAGES, "warmup": P.COST_APP_WARMUP, "idle_ms": P.COST_BROWSER_IDLE_MS,
+                 "timeout_s": P.COST_APP_TIMEOUT_S},
+            checkpoints={k: md5(DATASETS[k].checkpoint()) for k in P.DATASETS},
+            note="the app served by Streamlit and opened at one image per page load in a headless Chrome on the "
+                 "same machine, over the loopback interface; ms from the navigation"),
+                                   "results": res}, indent=1))
+        print(f"wrote {out}")
         return
     set_determinism()
     res = {}

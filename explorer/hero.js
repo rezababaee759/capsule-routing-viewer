@@ -198,6 +198,7 @@ function init() {
   }
   toggle('t-image', [TR.image]);
   toggle('t-infl', [TR.infl]);
+  toggle('t-caps', [TR.primary, TR.digits, TR.focus, ...D.bins.map((_, k) => TR.bin0 + k)]);
 
   // attribution switcher: which map is drawn on the plane between image and grid
   const sel = document.getElementById('method');

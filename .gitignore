@@ -3,17 +3,8 @@ data/
 models/
 capsule-routing-viewer-models.zip
 *.pt
-# python / latex build artefacts
+# python build artefacts
 __pycache__/
 *.pyc
-paper/revision/*.aux
-paper/revision/*.log
-paper/revision/*.bbl
-paper/revision/*.blg
-paper/revision/*.out
-paper/revision/*.toc
-paper/revision/manuscript_diff.tex
-paper/revision/*.pdf
-!paper/revision/figures/*.pdf
 # temporary pages that scripts/capture_app.py writes and loads for the screenshots
-paper/revision/figures/raw/page_*.html
+paper/*_revision/figures/raw/page_*.html

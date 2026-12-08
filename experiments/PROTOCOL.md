@@ -4,8 +4,7 @@ The evaluation asks whether the attribution that the Routing Explorer shows can
 stand in for exact ablation, what it costs, and what it reveals about routing. The
 constants named below live in `explorer/protocol.py`, except `ROUTING_ITERS`
 (`explorer/registry.py`, with the model definitions) and `RANKINGS`
-(`experiments/run_outcomes.py`); code and manuscript read them from there, the manuscript
-through `scripts/make_numbers.py`.
+(`experiments/run_outcomes.py`); code and manuscript read them from there.
 
 ## Evaluation questions
 - **Fidelity:** how well do gradient attributions computed through the unrolled routing
@@ -23,6 +22,11 @@ through `scripts/make_numbers.py`.
   (`SEED_VARIANTS`). Fidelity, effect sizes, group deletion, routing measures, the margin
   check, the randomisation check and the gate analysis are computed on every run and
   reported per run or as the range over runs.
+- Each run keeps the weights of the first epoch that reaches its highest test accuracy
+  (`training/train.py`); on CIFAR-10 the learning rate is lowered on a plateau of that
+  accuracy. There is no validation split, and every image set below is drawn from the test
+  split, so the epoch, the schedule and the reference run are chosen on the split that the
+  analyses use.
 - The **reference run** of each dataset is the run with the highest full-test-split
   accuracy (`REFERENCE_VARIANT`). It carries every analysis of a single model: the
   confirmatory tests and the confidence intervals reported in the paper, the misclassified
@@ -342,6 +346,21 @@ page of several megabytes among them). The harness compiles the script on every 
 reads the widget states from the element tree, which a served app does not; one session,
 no other users. The repeated timings above and the stage timings inside the app follow
 different protocols and are not compared with each other.
+
+**Served app in a browser** (`run_cost.py --browser`, `results/cost_browser.json`): the
+unmodified app is served by Streamlit, in a server process of its own per dataset and
+device, and opened in a headless Chrome on the same machine with a window of
+`COST_BROWSER_WINDOW` pixels (the viewport inside it is recorded with the results) and WebGL drawn by the graphics hardware. After the
+`COST_APP_WARMUP` warm-up images, each of the `COST_IMAGES` images of the app runs is
+opened once as a new page at the app's address for that image. Times run from the start of
+the navigation to (i) the scene drawn, two animation frames after the scene script has set
+it up, and (ii) the page complete: the moment from which the page shows the requested
+image, the app no longer runs and no element of an earlier run remains, for
+`COST_BROWSER_IDLE_MS` without interruption, and not before the scene is drawn. The
+connections each page opens to the server are counted; a page that keeps its one
+connection runs the app once. Reported: median, quartiles and range over the images. The page load includes the start of the page itself; the connection is the
+loopback interface. Not measured: transfer over a network, other browsers, the first opening of the app in a browser, a new image
+requested inside a running session, reruns and the interaction inside the scene.
 
 ## Figures and case studies
 - Deletion curves use the first `FIG_CURVES_PER_CLASS` main-set images of each class; the

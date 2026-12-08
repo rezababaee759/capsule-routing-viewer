@@ -20,7 +20,7 @@ from matplotlib.ticker import LogLocator
 from matplotlib.patches import Patch
 
 from figstyle import (BLUE, DATASET_TITLE, FULL, GOLD, GREY1, GRID, INK, INK2, METHOD, MUTED,
-                      RED, ROOT, TEAL, panel_label, save)
+                      PAPER, PURPLE, RED, ROOT, TEAL, panel_label, save)
 
 RES = ROOT / "results"
 sys.path.insert(0, str(ROOT))
@@ -55,7 +55,7 @@ def fig_fidelity():
                 ax.axhspan(yy - 0.5, yy + 0.5, color="#f6f5f2", zorder=0, lw=0)
         for m, yy in zip(order, y):
             if m not in run:
-                ax.text(1.4e-3, yy, "n/a", va="center", fontsize=6.5, color=MUTED)
+                ax.text(1.4e-3, yy, "n/a", va="center", fontsize=7.3, color=MUTED)
                 continue
             lab, col, *_ = METHOD[m]
             d = run[m]["p1"]
@@ -69,7 +69,7 @@ def fig_fidelity():
                 ax.plot([max(1 - val, 1e-3)] * 2, [yy + 0.16, yy + 0.38], color=col, lw=0.9,
                         alpha=0.8, zorder=2)
             if m in ("taylor", "taylor_frozen", "coupling"):
-                ax.text(min(hi * 1.35, 0.7), yy, f"{100 * d['mean']:.2f}%", va="center", fontsize=6.6,
+                ax.text(min(hi * 1.35, 0.7), yy, f"{100 * d['mean']:.2f}%", va="center", fontsize=7.3,
                         color=INK2)
         ax.set_xscale("log")
         ax.set_xlim(1e-3, 1.25)
@@ -96,7 +96,7 @@ def fig_fidelity():
 # =========================================================================== routing dynamics
 def fig_routing_dynamics():
     rows = [("consensus_iter", "share coupled most\nstrongly to $\\hat\\jmath$"),
-            ("entropy_top1_iter", f"routing entropy / $\\log K$\n(top-{TOP_A} capsules)"),
+            ("entropy_top1_iter", f"routing entropy\n(top-{TOP_A} capsules)"),
             ("vlen_iter", r"winning length $\|v_{\hat\jmath}\|$")]
     fig, axes = plt.subplots(3, 3, figsize=(FULL, 4.6), sharex=True)
     n_iter = len(records(DS[0])[0]["vlen_iter"])
@@ -133,7 +133,7 @@ def fig_routing_dynamics():
     # True by construction: routing logits start at zero, so iteration-1 couplings are uniform.
     c1 = SUMMARY["runs"][f"{DS[0]}/{P.REFERENCE_VARIANT[DS[0]]}/main"]["routing"]["consensus_iter"]["mean"][0]
     axes[0, 0].annotate("iteration 1: logits $b=0$,\ncouplings uniform", xy=(1.03, c1 + 0.02), xytext=(1.12, 0.78),
-                        fontsize=6.5, color=INK2,
+                        fontsize=7.3, color=INK2,
                         arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6, shrinkB=2))
     n_main = len(records(DS[0]))
     handles = [Line2D([], [], color=BLUE, alpha=0.5, lw=1, label=f"one image (main set, {n_main} per dataset)"),
@@ -148,9 +148,8 @@ def fig_routing_dynamics():
 
 # =========================================================================== deletion
 def fig_deletion():
-    fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.55), sharey=True)
-    show = [("activation", 1.0, False), ("g_A", 1.3, False), ("g_C", 1.5, True),
-            ("taylor", 2.2, True), ("exact", 1.4, True)]
+    fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.7), sharey=True)
+    show = [("activation", 1.0, None), ("g_A", 1.3, None), ("g_C", 1.5, "fill"), ("taylor", 2.8, "edge"), ("exact", 1.1, "fill")]
     for c, (ax, ds) in enumerate(zip(axes, DS)):
         d = figdata(ds)
         N = int(d["N"])
@@ -158,37 +157,42 @@ def fig_deletion():
         sel = k >= 1
         for m, lw, band in show:
             lab, col, _, ls, _ = METHOD[m]
+            if m == "g_A":
+                col = PURPLE   # apart from the other sensitivity by hue as well as by dash
             y = d[f"curve_{m}"][:, sel]
             med = np.median(y, 0)
-            if band:
-                ax.fill_between(k[sel], *np.quantile(y, [0.25, 0.75], 0), color=col, alpha=0.10, lw=0)
-            # activation is dotted here so that it is not confused with the dashed exact curve
+            q = np.quantile(y, [0.25, 0.75], 0)
+            if band == "fill":
+                ax.fill_between(k[sel], *q, color=col, alpha=0.13 if m == "g_C" else 0.10, lw=0, zorder=2)
+                if m == "g_C":
+                    for e in q:
+                        ax.plot(k[sel], e, color=col, lw=0.5, alpha=0.6, zorder=3)
+            elif band == "edge":
+                for e in q:
+                    ax.plot(k[sel], e, color=col, lw=0.6, alpha=0.8, zorder=3)
             ax.plot(k[sel], med, color=col, lw=lw, ls=":" if m == "activation" else ls, label=lab,
-                    zorder=5 if m == "exact" else 4)
+                    zorder=6 if m == "exact" else 5 if m == "taylor" else 4, solid_capstyle="butt")
         ex = np.median(d["curve_exact"][:, sel], 0)
         kk = k[sel]
         part = kk < N
         i_min = int(np.argmin(ex[part]))
         i_max = i_min + int(np.argmax(ex[part][i_min:]))
-        ax.annotate("minimum", xy=(kk[i_min], ex[i_min]), xytext=(kk[i_min] * 0.3, 0.03), ha="right", va="bottom",
-                    fontsize=7, color=INK, zorder=6, arrowprops=dict(arrowstyle="->", color=INK, lw=0.8))
-        ax.annotate("", xy=(kk[i_max], ex[i_max]), xytext=(kk[i_max], ex[i_min]),
-                    arrowprops=dict(arrowstyle="->", color=RED, lw=1.0))
-        # the rebound label sits in a band above the curves, joined to the arrow by a leader
+        ax.annotate("minimum", xy=(kk[i_min], ex[i_min] - 0.012), xytext=(max(kk[i_min] * 0.1, 1.5), 0.02), ha="left", va="bottom",
+                    fontsize=7.6, color=INK, zorder=7, arrowprops=dict(arrowstyle="->", color=INK, lw=0.8))
+        ax.annotate("", xy=(kk[i_max], ex[i_max]), xytext=(kk[i_max], ex[i_min]), arrowprops=dict(arrowstyle="->", color=RED, lw=1.0))
         ax.plot([kk[i_max]] * 2, [ex[i_max] + 0.03, 1.1], color=RED, lw=0.5, ls=(0, (1, 1.5)))
-        ax.text(kk[i_max], 1.12, "rebound", fontsize=7, color=INK,
-                va="bottom", ha="right" if c < 2 else "center")
+        ax.text(kk[i_max], 1.12, "rebound", fontsize=7.6, color=INK, va="bottom", ha="right" if c < 2 else "center")
         ax.set_xscale("log")
         ax.set_xlim(1, N)
         ax.set_ylim(0, 1.24)
         ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
-        ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
+        ax.xaxis.set_major_formatter(K_FORMAT)
         ax.set_title(f"{DATASET_TITLE[ds]}  (N = {N:,})", pad=4)
         if c == 1:
             ax.set_xlabel("capsules removed together, in each method's ranking order (log scale)")
     axes[0].set_ylabel(r"confidence kept  $\varphi/\varphi_0$")
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h[::-1], l[::-1], loc="upper center", ncol=5, bbox_to_anchor=(0.53, 1.07))
+    fig.legend(h[::-1], l[::-1], loc="upper center", ncol=5, bbox_to_anchor=(0.53, 1.07), handlelength=2.6)
     fig.tight_layout(w_pad=1.2)
     save(fig, "fig_deletion")
 
@@ -197,6 +201,7 @@ def fig_deletion():
 K_FORMAT = plt.FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}")
 KPLUS_BAND, KPLUS_LINE = dict(color=GRID, alpha=0.9, lw=0), dict(color=INK2, lw=0.9, ls=(0, (1, 1.6)))
 TITLE_PAD = 13
+FIXED_DASH = (0, (6, 1.8))        # couplings held fixed, in every figure that draws them
 
 
 def kplus_marks(column, kp):
@@ -219,7 +224,8 @@ def fig_additivity():
     line. (c) The interactions I_R and I_F (median). The last point removes every capsule."""
     fig, axes = plt.subplots(3, 3, figsize=(FULL, 5.6), sharey="row", sharex="col",
                              gridspec_kw=dict(height_ratios=[1.15, 1.15, 1]))
-    dashed = (0, (4, 2))
+    dashed = (0, (5, 1.6, 1.2, 1.6))
+    style = {INK: "-", GOLD: FIXED_DASH}
     rows = [("route", "I_R", "frozen", INK, GOLD, 1.6), ("frozen", "I_F", "route", GOLD, INK, 1.5)]
     labels = {"mnist": [(210, 0.50, r"$I_F$", "left", "bottom"), (150, -0.22, r"$I_R$", "right", "top")],
               "fashionmnist": [(150, 0.60, r"$I_F$", "left", "bottom"), (130, 0.02, r"$I_R$", "right", "top")],
@@ -231,7 +237,7 @@ def fig_additivity():
             q = np.quantile(y, [0.25, 0.75], 0)
             ax.fill_between(k[:-1], q[0][:-1], q[1][:-1], color=col, alpha=0.14, lw=0, zorder=3)
         ax.plot(k[:-1], m[:-1], color=col, lw=lw, ls=ls, zorder=z, solid_capstyle="butt")
-        ax.plot(k[-2:], m[-2:], color=col, lw=0.6, zorder=z)
+        ax.plot(k[-2:], m[-2:], color=col, lw=0.6, ls=ls, zorder=z)
         ax.plot(k[-1:], m[-1:], marker="o", ms=3.2, mfc="white", mec=col, mew=0.9, lw=0, zorder=z + 2, clip_on=False)
 
     for c, ds in enumerate(DS):
@@ -247,14 +253,14 @@ def fig_additivity():
         for ax, (own, inter, other, col, ocol, lw) in zip(axes[:2, c], rows):
             ax.axhline(0, color=MUTED, lw=0.6, zorder=2)
             curve(ax, k, y[own] + y[inter], GREY1, 1.3, ls=dashed)
-            ax.plot(k[:-1], np.median(y[other], 0)[:-1], color=ocol, lw=0.8, zorder=3)
-            curve(ax, k, y[own], col, lw, band=True, z=5)
+            ax.plot(k[:-1], np.median(y[other], 0)[:-1], color=ocol, lw=0.8, ls=style[ocol], zorder=3)
+            curve(ax, k, y[own], col, lw, ls=style[col], band=True, z=5)
             ax.set_ylim(-0.27, 1.05)
             ax.set_yticks([-0.2, 0, 0.2, 0.4, 0.6, 0.8, 1.0])
         axes[0, c].set_title(f"{DATASET_TITLE[ds]}  (N = {N:,})", pad=TITLE_PAD)
         ax = axes[2, c]
         ax.axhline(0, color=MUTED, lw=0.6, zorder=2)
-        curve(ax, k, y["I_F"], GOLD, 1.4)
+        curve(ax, k, y["I_F"], GOLD, 1.4, ls=FIXED_DASH)
         curve(ax, k, y["I_R"], INK, 1.6)
         ax.set_ylim(-1.05, 0.95)
         ax.set_yticks([-1, -0.5, 0, 0.5])
@@ -271,11 +277,11 @@ def fig_additivity():
     fig.tight_layout(w_pad=1.2, h_pad=0.6)
     for ax, letter in zip(axes[:, 0], "abc"):
         panel_label(ax, letter, x=0.03, y=0.05, ha="left", va="bottom")
-    opts = dict(loc="upper center", handlelength=2.6, columnspacing=2.2)
-    fig.legend([Line2D([], [], color=INK, lw=1.6), Line2D([], [], color=GOLD, lw=1.5), Line2D([], [], color=GREY1, lw=1.3, ls=dashed)],
+    opts = dict(loc="upper center", handlelength=3.4, columnspacing=2.0)
+    fig.legend([Line2D([], [], color=INK, lw=1.6), Line2D([], [], color=GOLD, lw=1.5, ls=FIXED_DASH), Line2D([], [], color=GREY1, lw=1.3, ls=dashed)],
                ["routing run again", "couplings held fixed", r"sum of the single effects of the row"],
                ncol=3, bbox_to_anchor=(0.53, 1.075), **opts)
-    other = (Line2D([], [], color=INK, lw=0.8), Line2D([], [], color=GOLD, lw=0.8))
+    other = (Line2D([], [], color=INK, lw=0.8), Line2D([], [], color=GOLD, lw=0.8, ls=FIXED_DASH))
     fig.legend([kplus_handle(), other, Line2D([], [], marker="o", ms=3.2, mfc="white", mec=INK2, mew=0.9, lw=0)],
                [r"$k_+$, last capsule with $\Delta>\delta$", "median curve of the other row", "every capsule removed"],
                ncol=3, bbox_to_anchor=(0.53, 1.037), handler_map={other: HandlerTuple(ndivide=None, pad=0.6)}, **opts)
@@ -336,15 +342,14 @@ def fig_aggregation():
     and routing run again, each relative to its value for the intact input; bottom: length of
     the class capsule with routing run again, with one update and with uniform couplings."""
     A = json.loads((RES / "summary_aggregation.json").read_text())["datasets"]
-    fig, axes = plt.subplots(2, 3, figsize=(FULL, 4.63), sharey="row", sharex="col",
-                             gridspec_kw=dict(height_ratios=[1.25, 1]))
-    upper = [("projection", "projection on the intact direction", GREY1, "--", 1.3, False),
-             ("sum", r"vector sum $\|s_{\hat\jmath}\|$", BLUE, "-", 1.3, False),
-             ("fixed", "couplings held fixed", GOLD, "-", 1.4, True),
-             ("routed", "routing run again", INK, "-", 1.6, True)]
-    lower = [("uniform", "uniform couplings, no routing", RED, "-", 1.4, True),
-             ("one_update", "one routing update", TEAL, "--", 1.4, False),
-             ("routed", "routing run again", INK, "-", 1.6, True)]
+    fig, axes = plt.subplots(2, 3, figsize=(FULL, 5.0), sharey="row", sharex="col", gridspec_kw=dict(height_ratios=[1.25, 1], hspace=0.42))
+    upper = [("sum", r"vector sum $\|s_{\hat\jmath}\|$", BLUE, "-", 2.0, None, 4),
+             ("projection", "projection on the intact direction", INK2, (0, (3, 2)), 1.0, None, 5),
+             ("fixed", "couplings held fixed", GOLD, FIXED_DASH, 1.5, "fill", 4),
+             ("routed", "routing run again", INK, "-", 1.2, "fill", 6)]
+    lower = [("uniform", "uniform couplings, no routing", RED, "-", 2.6, "edge", 4),
+             ("one_update", "one routing update", TEAL, (0, (4, 1.6)), 1.5, None, 5),
+             ("routed", "routing run again", INK, "-", 0.9, "fill", 6)]
     for c, ds in enumerate(DS):
         C = A[ds]["curves"]
         k = np.array(C["k"])
@@ -354,11 +359,14 @@ def fig_aggregation():
         kplus_marks(axes[:, c], kp)
         for ax, rows, unit in ((axes[0, c], upper, "relative"), (axes[1, c], lower, "length")):
             ax.axhline(0, color=MUTED, lw=0.6, zorder=2)
-            for name, lab, col, ls, lw, band in rows:
+            for name, lab, col, ls, lw, band, z in rows:
                 y = {q: np.array(v)[sel] for q, v in C[unit][name].items()}
-                if band:
+                if band == "fill":
                     ax.fill_between(k[sel], y["q25"], y["q75"], color=col, alpha=0.12, lw=0, zorder=3)
-                ax.plot(k[sel], y["median"], color=col, lw=lw, ls=ls, label=lab, zorder=4)
+                elif band == "edge":
+                    for e in ("q25", "q75"):
+                        ax.plot(k[sel], y[e], color=col, lw=0.6, alpha=0.9, zorder=3)
+                ax.plot(k[sel], y["median"], color=col, lw=lw, ls=ls, label=lab, zorder=z, solid_capstyle="butt")
         axes[0, c].set_ylim(-0.62, 1.05)
         axes[0, c].set_yticks([-0.5, 0, 0.5, 1.0])
         axes[0, c].set_title(f"{DATASET_TITLE[ds]}  (N = {N:,})", pad=TITLE_PAD)
@@ -367,17 +375,18 @@ def fig_aggregation():
         ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
         ax.set_xscale("log")
         ax.set_xlim(1, N)
-        ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
+        ax.xaxis.set_major_formatter(K_FORMAT)
         if c == 1:
             ax.set_xlabel(r"capsules removed together, in descending order of $\Delta$ (log scale)")
     axes[0, 0].set_ylabel("relative to its own\nintact value")
     axes[1, 0].set_ylabel("length of the\nfollowed capsule")
+    fig.subplots_adjust(left=0.09, right=0.99, top=0.86, bottom=0.09, wspace=0.08)
     h, l = axes[0, 0].get_legend_handles_labels()
+    fig.legend(h + [kplus_handle()], l + [r"$k_+$, last capsule with $\Delta>\delta$"], loc="lower center", ncol=3,
+               bbox_to_anchor=(0.54, 0.915), handlelength=2.6, columnspacing=1.6)
     h2, l2 = axes[1, 0].get_legend_handles_labels()
-    h += h2[:2] + [kplus_handle()]
-    l += l2[:2] + [r"$k_+$, last capsule with $\Delta>\delta$"]
-    fig.legend(h, l, loc="upper center", ncol=4, bbox_to_anchor=(0.53, 1.08))
-    fig.tight_layout(w_pad=1.2, h_pad=0.6)
+    p0, p1 = axes[1, 0].get_position(), axes[0, 0].get_position()
+    fig.legend(h2[::-1], l2[::-1], loc="center", ncol=3, bbox_to_anchor=(0.54, (p0.y1 + p1.y0) / 2 - 0.004), handlelength=2.6, columnspacing=1.6)
     save(fig, "fig_aggregation")
 
 
@@ -386,72 +395,74 @@ def fig_gates():
     """Capsule gates f_i(α) on the reference run (experiments/run_gates.py), for the first
     FIG_GATES_PER_CLASS main-set images of each class: the response, normalised by Δ_i, and
     its slope. Δ_i is the mean slope over [0, 1] and the Taylor estimate the slope at α = 1."""
-    groups = [(1, f"ranks $\\kappa$, $\\kappa+1$ (top-{TOP_A} cutoff)", BLUE), (2, None, BLUE),
-              (3, f"rank {100 * P.TOP_SET_FRAC:g}% of $N$", GOLD), (0, "rank 1", INK)]
+    groups = [(0, "rank 1", INK, 0.7, 0.4, "-", 2),
+              (1, f"ranks $\\kappa$, $\\kappa+1$ (top-{TOP_A} cutoff)", BLUE, 1.5, 0.85, "-", 4), (2, None, BLUE, 1.5, 0.85, "-", 4),
+              (3, f"rank {100 * P.TOP_SET_FRAC:g}% of $N$", GOLD, 1.0, 1.0, (0, (5, 3)), 5)]
     fig, axes = plt.subplots(2, 3, figsize=(FULL, 4.2), sharex=True, sharey="row")
     for c, ds in enumerate(DS):
         z = np.load(RES / "gates" / f"{ds}_{P.REFERENCE_VARIANT[ds]}_main_curves.npz")
         alpha = z["alpha"]
-        assert len(z["f"]) % P.N_PER_CLASS == 0
         rows = [i for i in range(len(z["f"])) if i % P.N_PER_CLASS < P.FIG_GATES_PER_CLASS]
-        for g, lab, col in groups:
+        for g, lab, col, lw, a, ls, zo in groups:
             for n, i in enumerate(rows):
                 f = z["f"][i, g]
                 exact = f[-1] - f[0]
-                axes[0, c].plot(alpha, (f[-1] - f) / exact, color=col, lw=0.7, alpha=0.55,
-                                label=lab if n == 0 else None)
-                axes[1, c].plot(alpha, np.gradient(f, alpha, edge_order=2) / exact, color=col, lw=0.7, alpha=0.55)
-        axes[0, c].plot([0, 1], [1, 0], color=GREY1, lw=0.9, ls="--", label="straight gate", zorder=5)
-        axes[1, c].axhline(1, color=GREY1, lw=0.9, ls="--", zorder=5)
+                for ax, y in ((axes[0, c], (f[-1] - f) / exact), (axes[1, c], np.gradient(f, alpha, edge_order=2) / exact)):
+                    if g == 3:
+                        ax.plot(alpha, y, color=PAPER, lw=lw + 0.9, zorder=zo - 0.5)
+                    ax.plot(alpha, y, color=col, lw=lw, alpha=a, ls=ls, zorder=zo)
+        axes[0, c].plot([0, 1], [1, 0], color=INK, lw=0.7, ls=(0, (1, 2.2)), zorder=6)
+        axes[1, c].axhline(1, color=INK, lw=0.7, ls=(0, (1, 2.2)), zorder=6)
         axes[0, c].set_title(DATASET_TITLE[ds], pad=4)
         if c == 1:
             axes[1, c].set_xlabel(r"$\alpha$ on capsule $i$ (0 removed, 1 intact)")
     axes[0, 0].set_ylabel(r"$[f_i(1)-f_i(\alpha)]/\Delta_i$")
     axes[1, 0].set_ylabel(r"$f_i'(\alpha)/\Delta_i$")
-    h, l = axes[0, 0].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", ncol=4, bbox_to_anchor=(0.53, 1.05))
+    h = [Line2D([], [], color=INK, lw=0.8, alpha=0.45), Line2D([], [], color=BLUE, lw=1.6), Line2D([], [], color=GOLD, lw=1.4, ls=(0, (5, 3))),
+         Line2D([], [], color=INK, lw=0.9, ls=(0, (1, 2.2)))]
+    fig.legend(h, ["rank 1", groups[1][1], groups[3][1], "straight gate"], loc="upper center", ncol=4, bbox_to_anchor=(0.53, 1.05), handlelength=2.6)
     fig.tight_layout(w_pad=1.2, h_pad=0.6)
     save(fig, "fig_gates")
 
 
 # =========================================================================== magnitude
 def fig_magnitude():
-    fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.55))
+    fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.7))
     diag = (0, (4, 3))
     for c, (ax, ds) in enumerate(zip(axes, DS)):
         d = figdata(ds)
         mag = SUMMARY["runs"][f"{ds}/{P.REFERENCE_VARIANT[ds]}/main"]["magnitude"]
         ex = d["mag_exact"]
-        # the two series differ in marker shape as well as hue (filled dots vs crosses)
-        for m, col, z, mk in (("taylor_frozen", GOLD, 2, "x"), ("taylor", BLUE, 3, "o")):
+        dense = len(ex) > 5000
+        for m, col, z, mk in (("taylor_frozen", GOLD, 2, "x"), ("taylor", BLUE, 4, "o")):
             est = d[f"mag_{m}"]
             ok = (ex > 0) & (est > 0)
             if mk == "o":
-                ax.scatter(ex[ok], est[ok], s=2.2, color=col, alpha=0.32, lw=0, zorder=z, rasterized=True)
+                ax.scatter(ex[ok], est[ok], s=2.2, color=col, alpha=0.45, lw=0, zorder=z, rasterized=True)
             else:
-                ax.scatter(ex[ok], est[ok], s=3.2, color=col, alpha=0.45, lw=0.45, marker=mk, zorder=z,
-                           rasterized=True)
-            # per-panel slope legend in the empty lower-right corner, below the diagonal
+                ax.scatter(ex[ok], est[ok], s=1.8 if dense else 3.2, color=col, alpha=0.13 if dense else 0.45, lw=0.3 if dense else 0.45, marker=mk, zorder=z, rasterized=True)
             sl = mag[m]["slope_top5"]["median"]
             yk = 0.17 if m == "taylor" else 0.07
-            ax.scatter([0.69], [yk], s=16, color=col, lw=0 if mk == "o" else 1.2, marker=mk,
-                       transform=ax.transAxes, clip_on=False, zorder=7)
-            ax.text(0.73, yk, f"slope {sl:.2f}", transform=ax.transAxes, color=INK, fontsize=7.2, va="center")
+            ax.scatter([0.67], [yk], s=16, color=col, lw=0 if mk == "o" else 1.2, marker=mk, transform=ax.transAxes, clip_on=False, zorder=7)
+            ax.text(0.71, yk, f"slope {sl:.2f}", transform=ax.transAxes, color=INK, fontsize=7.6, va="center")
         lo, hi = ex[ex > 0].min(), max(ex.max(), d["mag_taylor"].max())
-        # every drawable (positive) estimate stays inside the axes: nothing is clipped silently
         est_lo = min(d[f"mag_{m}"][(ex > 0) & (d[f"mag_{m}"] > 0)].min() for m in ("taylor", "taylor_frozen"))
-        ax.plot([lo, hi], [lo, hi], color=INK, lw=0.8, ls=diag, zorder=6)
-        ax.set_xscale("log"); ax.set_yscale("log")
-        ax.set_xlim(lo * 0.8, hi * 1.4); ax.set_ylim(min(lo, est_lo) * 0.6, hi * 3)
+        ax.plot([lo, hi], [lo, hi], color=INK, lw=0.8, ls=diag, zorder=3)
+        ax.plot([lo, hi], [lo, hi], color=INK, lw=0.45, ls=diag, zorder=6)
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlim(lo * 0.8, hi * 1.4)
+        ax.set_ylim(min(lo, est_lo) * 0.6, hi * 3)
         for axis in (ax.xaxis, ax.yaxis):
             axis.set_major_locator(LogLocator(base=10, numticks=12))
+        ax.minorticks_off()
+        ax.tick_params(labelsize=8.6)
         ax.set_title(DATASET_TITLE[ds], pad=4)
         ax.set_xlabel(r"exact ablation effect $\Delta_i$")
         if c == 0:
             ax.set_ylabel(r"first-order estimate $\hat\Delta_i$")
     handles = [Line2D([], [], marker="o", color=BLUE, lw=0, markersize=4, label="Taylor, through routing"),
-               Line2D([], [], marker="x", color=GOLD, lw=0, markersize=4.5, markeredgewidth=1.2,
-                      label="Taylor, routing frozen"),
+               Line2D([], [], marker="x", color=GOLD, lw=0, markersize=4.5, markeredgewidth=1.2, label="Taylor, routing frozen"),
                Line2D([], [], color=INK, lw=0.8, ls=diag, label="$y = x$")]
     fig.legend(handles=handles, loc="upper center", ncol=3, bbox_to_anchor=(0.53, 1.08))
     fig.tight_layout(w_pad=1.0)
@@ -472,31 +483,32 @@ def fig_cost():
             ("gradient attributions", BLUE, 4.0, timed("gradient_attributions"), "cpu"),
             ("exact ablation", INK, 3.0, timed("exact_ablation"), "cpu"),
             ("group-deletion curves", TEAL, 1.3, lambda r: r["app"]["new_image"]["stages_ms"]["curves"]["median"], "cpu"),
-            ("new image, complete", RED, 0.3, lambda r: r["app"]["new_image"]["total_without_timers_ms"]["median"], "both")]
+            ("new image, on the server", RED, 0.3, lambda r: r["app"]["new_image"]["total_without_timers_ms"]["median"], "both")]
     show = lambda t: f"{t / 1000:.1f} s" if t >= 1000 else f"{t:.0f} ms"
     fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.6), sharey=True)
     for c, (ax, ds) in enumerate(zip(axes, DS)):
-        ax.axvspan(0.1, P.INTERACTIVE_MS, color="#eef5ec", lw=0, zorder=0)
+        ax.axvspan(0.3, P.INTERACTIVE_MS, color="#eef5ec", lw=0, zorder=0)
         for lab, col, yy, value, label in rows:
             g, cpu = value(cost[ds]["cuda"]), value(cost[ds]["cpu"])
             ax.plot([g, cpu], [yy, yy], color=col, lw=1.0, alpha=0.45, zorder=2)
             ax.scatter([g], [yy], s=24, color=col, zorder=3, lw=0)
             ax.scatter([cpu], [yy], s=24, facecolor="white", edgecolor=col, lw=1.2, zorder=3)
             if label == "cpu":
-                ax.text(max(g, cpu) * 2.2, yy, f"CPU {show(cpu)}", va="center", fontsize=6.4, color=INK2)
+                ax.text(max(g, cpu) * 2.2, yy, f"CPU {show(cpu)}", va="center", fontsize=7.2, color=INK2)
             elif label == "both":
-                ax.text(min(g, cpu) / 2.2, yy, f"GPU {show(g)}, CPU {show(cpu)}", va="center", ha="right",
-                        fontsize=6.4, color=INK2)
-        ax.set_xscale("log"); ax.set_xlim(0.1, 6e5)
-        ax.set_xticks([1, 10, 100, 1e3, 1e4, 1e5]); ax.set_xticklabels(["1", "10", "100", "1k", "10k", "100k"])
-        ax.grid(axis="y", visible=False); ax.tick_params(axis="y", length=0)
+                ax.text(max(g, cpu) * 2.2, yy, f"GPU {show(g)}\nCPU {show(cpu)}", va="center", fontsize=7.2, color=INK2,
+                        linespacing=1.05)
+        ax.set_xscale("log"); ax.set_xlim(0.3, 1e7)
+        ax.set_xticks([1, 100, 1e4, 1e6]); ax.set_xticklabels(["1", "100", "10k", "1M"])
+        ax.set_xticks([10, 1e3, 1e5], minor=True); ax.set_xticklabels([], minor=True)
+        ax.grid(visible=False); ax.tick_params(axis="y", length=0)
         ax.set_title(DATASET_TITLE[ds], pad=4)
         if c == 1:
             ax.set_xlabel("time for one test image in ms (medians, log scale)")
-    axes[0].text(0.13, 5.62, "repeated timing of one image", fontsize=6.4, color=INK2, va="center")
-    axes[0].text(0.13, 1.92, f"inside the tool, {n_images} images", fontsize=6.4, color=INK2, va="center")
+    for yy, text in ((5.62, "repeated timing of one image:"), (1.92, f"tool on the server, {n_images} images:")):
+        axes[0].text(-0.04, yy, text, transform=axes[0].get_yaxis_transform(), fontsize=7.2, color=INK2, va="center", ha="right")
     axes[0].set_yticks([r[2] for r in rows]); axes[0].set_yticklabels([r[0] for r in rows])
-    axes[0].set_ylim(-0.3, 6.0)
+    axes[0].set_ylim(-0.45, 6.0)
     handles = [Line2D([], [], marker="o", color=INK2, lw=0, label=f"GPU ({gpu})"),
                Line2D([], [], marker="o", markerfacecolor="white", markeredgecolor=INK2, lw=0, label="CPU only"),
                Patch(facecolor="#eef5ec", edgecolor="none", label=f"under {P.INTERACTIVE_MS / 1000:g} s")]
@@ -510,29 +522,28 @@ def fig_sanity():
     files = {ds: json.loads((RES / "sanity" / f"{ds}_{P.REFERENCE_VARIANT[ds]}.json").read_text()) for ds in DS}
     stages = ["trained"] + files[DS[0]]["provenance"]["stages"]
     show = ["exact", "taylor", "g_C", "coupling", "activation"]
-    fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.2), sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=(FULL, 2.75), sharey=True)
     for c, (ax, ds) in enumerate(zip(axes, DS)):
         s = {st: b["fixed_class"] for st, b in files[ds]["summary"]["stages"].items()}
         x = np.arange(len(stages))
-        dodge = dict(zip(show, np.linspace(-0.12, 0.12, len(show))))   # display offset only
+        dodge = dict(zip(show, np.linspace(-0.2, 0.2, len(show))))
+        styles = {"g_C": (0, (5, 1.5, 1.2, 1.5)), "coupling": (0, (1.2, 1.5)), "activation": (0, (5, 1.5, 1.2, 1.5, 1.2, 1.5))}
         for m in show:
             lab, col, _, ls, mk = METHOD[m]
             y = [1.0] + [s[st]["similarity"][m]["median"] for st in stages[1:]]
-            ax.plot(x + dodge[m], y, color=col, ls=ls, marker=mk, markersize=4, lw=1.3,
-                    label=lab, zorder=4 if m == "taylor" else 3)
+            ax.plot(x + dodge[m], y, color=col, ls=styles.get(m, ls), marker=mk, markersize=3.6, lw=1.1, label=lab, zorder=4 if m == "taylor" else 3)
         ax.axhline(0, color=MUTED, lw=0.6)
         names = {"routing W": "routing weights", "+ primary conv": "+ primary-capsule\nconvolution", "+ conv1": "+ first\nconvolution"}
         ax.set_xticks(x)
-        ax.set_xticklabels([names.get(st, st) for st in stages], rotation=35, ha="right", va="top",
-                           rotation_mode="anchor", linespacing=1.05)
+        ax.set_xticklabels([names.get(st, st) for st in stages], rotation=30, ha="right", va="top", rotation_mode="anchor", linespacing=1.05)
+        ax.set_xlim(-0.4, len(stages) - 0.6)
         ax.set_ylim(-0.25, 1.08)
         ax.set_title(DATASET_TITLE[ds], pad=24)
         tvx = s[stages[-1]]["taylor_vs_exact"]["median"]
-        ax.text(0.5, 1.015, f"Taylor vs exact after the full\ncascade: $\\rho$ = {tvx:.3f}", ha="center",
-                va="bottom", transform=ax.transAxes, fontsize=6.8, color=INK2, linespacing=1.1)
+        ax.text(0.5, 1.015, f"Taylor vs exact after the full\ncascade: $\\rho$ = {tvx:.3f}", ha="center", va="bottom", transform=ax.transAxes, fontsize=8.0, color=INK2, linespacing=1.1)
     axes[0].set_ylabel("Spearman $\\rho$ with the\ntrained model's attribution")
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", ncol=5, bbox_to_anchor=(0.53, 1.13))
+    fig.legend(h, l, loc="upper center", ncol=5, bbox_to_anchor=(0.53, 1.1), handlelength=3.0, columnspacing=0.8, handletextpad=0.5, markerscale=0.8)
     fig.tight_layout(w_pad=0.6)
     save(fig, "fig_sanity")
 

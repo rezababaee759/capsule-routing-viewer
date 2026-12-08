@@ -301,6 +301,7 @@ _TEMPLATE = """<!doctype html><html><head><meta charset="utf-8">
     <div><span class="dot" style="background:__GOLD__"></span>predicted class</div>
     <div><span class="sw" style="background:#5B5FC7;height:2px;opacity:.7"></span>weak coupling</div>
     <div><span class="sw" style="background:__RED__;height:5px"></span>strong coupling</div>
+    <div><span class="sw" style="background:linear-gradient(90deg,__BLUE__,__RED__);height:5px"></span>selected capsule: weak to strong</div>
   </div>
   <div id="bar" class="panel">
     <button id="play">► play routing</button>
@@ -310,6 +311,7 @@ _TEMPLATE = """<!doctype html><html><head><meta charset="utf-8">
     <div class="sep"></div>
     <button id="t-image" class="on">input</button>
     <button id="t-infl" class="on">attribution</button>
+    <button id="t-caps" class="on">capsules</button>
     <button id="t-labels" class="on">labels</button>
     <button id="cam">view</button>
   </div>

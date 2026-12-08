@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt                                              # n
 from matplotlib import font_manager as fm                                    # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-FIG = ROOT / "paper" / "revision" / "figures"
+FIG = ROOT / "paper" / "minor_revision" / "figures"
 FIG.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------- palette
@@ -59,12 +59,12 @@ plt.rcParams.update({
     "font.family": "serif",
     "font.serif": ["Latin Modern Roman", "DejaVu Serif"],
     "mathtext.fontset": "cm",
-    "font.size": 8.5,
-    "axes.titlesize": 9.5,
-    "axes.labelsize": 8.5,
-    "xtick.labelsize": 7.5,
-    "ytick.labelsize": 7.5,
-    "legend.fontsize": 7.5,
+    "font.size": 9.4,
+    "axes.titlesize": 10.0,
+    "axes.labelsize": 9.4,
+    "xtick.labelsize": 8.4,
+    "ytick.labelsize": 8.4,
+    "legend.fontsize": 8.4,
     "axes.edgecolor": MUTED,
     "axes.labelcolor": INK,
     "axes.titlecolor": INK,
@@ -102,7 +102,7 @@ def save(fig, name):
     fig.savefig(FIG / f"{name}.pdf", metadata={"CreationDate": None, "ModDate": None})
     fig.savefig(FIG / f"{name}.png", dpi=600, metadata={"Software": None})   # >= 300 dpi at print width
     plt.close(fig)
-    print(f"  saved paper/revision/figures/{name}.pdf/.png")
+    print(f"  saved paper/minor_revision/figures/{name}.pdf/.png")
 
 
 def panel_label(ax, letter, x=-0.02, y=1.04, ha="right", va="bottom"):

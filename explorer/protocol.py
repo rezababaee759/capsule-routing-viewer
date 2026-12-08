@@ -3,8 +3,8 @@ Single source of truth for the protocol constants (see PROTOCOL.md), except
 ROUTING_ITERS, which lives with the model definitions in explorer/registry.py, and
 RANKINGS, which lives in experiments/run_outcomes.py.
 
-Code imports these names; the manuscript receives them through
-scripts/make_numbers.py, so no protocol number is typed anywhere else.
+Code imports these names, and the numbers of the manuscript are generated from
+them, so no protocol number is typed anywhere else.
 Lives in the explorer package so the app and the experiments share it.
 Each constant names where its value comes from.
 """
@@ -45,6 +45,8 @@ REFERENCE_VARIANT = {"mnist": "seed123", "fashionmnist": "seed123", "cifar10": "
 COST_WARMUP_GPU, COST_REPS_GPU, COST_REPS_EXACT_GPU = 20, 200, 50
 COST_WARMUP_CPU, COST_REPS_CPU, COST_REPS_EXACT_CPU = 3, 20, 3
 COST_IMAGES, COST_APP_WARMUP, COST_FIRST_LOADS, COST_APP_TIMEOUT_S = 20, 2, 5, 600
+# Served app in a browser: window of the browser, and how long the page must stay idle to count as complete.
+COST_BROWSER_WINDOW, COST_BROWSER_IDLE_MS = (1440, 900), 1000
 # Response-time limits in ms (Nielsen, Usability Engineering, 1993, ch. 5): about the limit
 # for a reaction that feels instantaneous, for an uninterrupted flow of thought, and for
 # keeping the user's attention on the dialogue.

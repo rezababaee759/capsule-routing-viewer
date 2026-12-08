@@ -9,9 +9,9 @@ Routing Explorer, an interactive view of the routing state of a single predictio
 - `capsnet_routing_explorer.py`: the Routing Explorer (Streamlit app).
 - `experiments/`: the experiments and their protocol (`experiments/PROTOCOL.md`).
 - `results/`: the result files behind every reported number and figure.
-- `scripts/`: figures and generated numbers.
+- `scripts/`: the figures.
 - `tests/`: tests of the attribution engine and the statistics.
-- `paper/revision/figures/`: the figures.
+- `paper/minor_revision/figures/`: the figures.
 - `training/train.py`: the training script of the checkpoints.
 - `reproduce.sh`: the pipeline, stage by stage.
 
@@ -37,9 +37,8 @@ Some stages need further programs:
 | Stage | Needs |
 |---|---|
 | `figures` | the Latin Modern fonts (TeX Live package `lm`, loaded in LaTeX as `lmodern`) |
+| `experiments` | Google Chrome, available as `google-chrome`, for the app timed in a browser |
 | `captures` | Google Chrome, available as `google-chrome` |
-| `paper` | `pdflatex` and `bibtex`; skipped when the manuscript sources are absent |
-| `diff` | `latexdiff`, `pdflatex` and `bibtex`; skipped when the manuscript sources are absent |
 
 ## Model weights
 
@@ -110,21 +109,18 @@ Each stage reads the outputs of the stages before it.
 |---|---|---|
 | `datasets` | downloads the three datasets | `data/` |
 | `tests` | correctness tests of the attribution engine and the statistics | |
-| `experiments` | exact ablation and attributions on every run, margin check, gate analysis, ties in the activation baseline, randomisation check, additivity analysis, numerical precision, classification during group deletion, aggregation against routing, direction of short capsules in double precision, cost benchmark | `results/fidelity`, `results/margin`, `results/gates`, `results/ties`, `results/sanity`, `results/additivity`, `results/precision`, `results/outcomes`, `results/aggregation`, `results/cosine`, `results/cost.json` |
+| `experiments` | exact ablation and attributions on every run, margin check, gate analysis, ties in the activation baseline, randomisation check, additivity analysis, numerical precision, classification during group deletion, aggregation against routing, direction of short capsules in double precision, cost benchmark | `results/fidelity`, `results/margin`, `results/gates`, `results/ties`, `results/sanity`, `results/additivity`, `results/precision`, `results/outcomes`, `results/aggregation`, `results/cosine`, `results/cost.json`, `results/cost_browser.json` |
 | `summary` | statistics over the experiment files | `results/summary.json`, `results/summary_margin.json`, `results/summary_outcomes.json`, `results/summary_aggregation.json` |
-| `figures` | result figures and case studies | `results/cache`, `paper/revision/figures` |
-| `captures` | screenshot of the routing scene | `paper/revision/figures` |
-| `numbers` | every number printed in the manuscript, with its source | `paper/revision/generated` |
-| `paper` | checks and builds the manuscript | `paper/revision/manuscript.pdf` |
-| `diff` | the revised manuscript with its changes against the submitted one marked | `paper/revision/manuscript_diff.pdf` |
+| `figures` | result figures and case studies | `results/cache`, `paper/minor_revision/figures` |
+| `captures` | screenshots of the routing scene | `paper/minor_revision/figures` |
 
-Every stage from `tests` to `numbers` first checks that the datasets and the nine checkpoints are
+Every stage from `tests` to `captures` first checks that the datasets and the nine checkpoints are
 present. If a checkpoint differs from `models.md5`, the stage names it in a warning and
 continues, so that retrained weights can be used.
 
 The repository already contains the result files, so two steps can be run without the
 weights or the datasets. Both overwrite the files they rebuild (the four `results/summary*.json`
-files; the figures in `paper/revision/figures`). `summarize.py`
+files; the figures in `paper/minor_revision/figures`). `summarize.py`
 computes bootstrap intervals for every measure, runs for a long time and prints nothing
 until `results/summary.json` is written; `make_figures.py` takes well under a minute.
 
@@ -134,7 +130,10 @@ python experiments/summarize.py        # statistics from the files under results
 ```
 
 The cost benchmark times the GPU and the CPU of the same machine; its GPU timings, and the
-numbers and figure built from them, need a CUDA GPU. Timings differ between machines. The
+numbers and figure built from them, need a CUDA GPU. The times of the app in `results/cost.json`
+are server-side and leave out the transfer to the browser and the drawing there;
+`results/cost_browser.json` holds the times of the served app opened in a headless Chrome on
+the same machine. Timings differ between machines. The
 experiments draw their image sets with fixed seeds and record, in every result file, the
 command line, a fingerprint of the code, library versions and the device, and for the
 experiments on images the image indices and the checksum of the checkpoint; the seeds are
@@ -154,7 +153,7 @@ batch size 128, 300 epochs, margin loss plus 0.0005 times the mean squared recon
 error, and gradient clipping at norm 5. CIFAR-10 additionally uses random horizontal flips,
 random crops with a padding of 4 pixels, and a learning rate that is multiplied by 0.5
 when the best test accuracy has not improved for more than 150 epochs. The test split is evaluated
-after every epoch and the weights of the epoch with the highest test accuracy are saved;
+after every epoch and the weights of the first epoch that reaches the highest test accuracy are saved;
 there is no separate validation split.
 
 Training was not made deterministic on the GPU, so a retrained run need not reproduce the
